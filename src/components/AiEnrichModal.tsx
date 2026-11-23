@@ -109,16 +109,16 @@ export default function AiEnrichModal({ contact, onClose, onApplied }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center rounded-t-2xl">
+        <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl">
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-blue-600" /> Enrichir via IA
           </h2>
           <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
         </div>
 
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           {loading && (
             <div className="flex flex-col items-center justify-center py-10 gap-3">
               <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />

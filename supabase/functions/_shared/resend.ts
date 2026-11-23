@@ -9,7 +9,7 @@ export interface ResendEmailInput {
   unsubscribeEmail?: string | null;
   logoUrl?: string | null;
   idempotencyKey?: string;
-  apiKeySecret?: 'RESEND_API_KEY_EPIDERME' | 'RESEND_API_KEY_EPIDERM_ISRAEL';
+  apiKeySecret?: string;
   attachment?: {
     filename: string;
     contentType: string;
@@ -32,21 +32,18 @@ export async function sendEmailViaResend(input: ResendEmailInput) {
     ? `mailto:${encodeURIComponent(input.unsubscribeEmail)}?subject=${encodeURIComponent('Désinscription Epiderme AI')}&body=${encodeURIComponent(`Bonjour, je souhaite me désinscrire des emails Epiderme AI envoyés à ${input.to}.`)}`
     : null;
   const logoContentId = 'epiderme-ai-logo';
-  const sourceHtml = input.logoUrl
+  const hasTemplateLogo = Boolean(input.logoUrl && input.html.includes(input.logoUrl));
+  const sourceHtml = hasTemplateLogo && input.logoUrl
     ? input.html.replaceAll(input.logoUrl, `cid:${logoContentId}`)
     : input.html;
-  const brandIdentity = input.logoUrl && !input.html.includes(input.logoUrl)
-    ? `<div style="margin-top:28px;padding-top:18px;border-top:1px solid #e5e7eb;font-family:Arial,sans-serif;text-align:left;"><img src="cid:${logoContentId}" alt="${htmlEscape(input.fromName)}" width="120" style="display:block;width:120px;max-width:100%;height:auto;border:0;"><div style="margin-top:8px;font-size:12px;font-weight:700;color:#172033;">${htmlEscape(input.fromName)}</div></div>`
-    : '';
   const unsubscribeFooter = unsubscribeUrl
     ? `<div style="margin-top:18px;padding-top:12px;border-top:1px solid #e5e7eb;font-family:Arial,sans-serif;font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;">Vous ne souhaitez plus recevoir nos messages ? <a href="${htmlEscape(unsubscribeUrl)}" style="color:#64748b;text-decoration:underline;">Se désinscrire</a></div>`
     : '';
-  const footer = `${brandIdentity}${unsubscribeFooter}`;
   const html = /<\/body>/i.test(sourceHtml)
-    ? sourceHtml.replace(/<\/body>/i, `${footer}</body>`)
-    : `${sourceHtml}${footer}`;
+    ? sourceHtml.replace(/<\/body>/i, `${unsubscribeFooter}</body>`)
+    : `${sourceHtml}${unsubscribeFooter}`;
   const attachments = [
-    ...(input.logoUrl ? [{
+    ...(hasTemplateLogo && input.logoUrl ? [{
       path: input.logoUrl,
       filename: 'epiderme-ai-logo.png',
       content_id: logoContentId,

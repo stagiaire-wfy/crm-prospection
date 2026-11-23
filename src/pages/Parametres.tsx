@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import type { Objectif } from '../types/database';
 
 const AI_MODELS = [
+  { id: 'minimax/minimax-m3:free', label: 'MiniMax M3 (gratuit)', desc: 'Gratuit via OpenRouter, performant pour la reecriture des emails' },
   { id: 'openai/gpt-4o', label: 'GPT-4o (recommande)', desc: 'Excellent rapport qualite/prix, ideal pour la reecriture' },
   { id: 'openai/gpt-4o-mini', label: 'GPT-4o Mini', desc: 'Tres economique, bonne qualite' },
   { id: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku', desc: 'Rapide et economique' },
@@ -127,7 +128,7 @@ export default function Parametres() {
       </div>
 
       {/* AI Configuration */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
         <div className="flex items-center gap-3 mb-5">
           <div className="w-11 h-11 bg-gradient-to-br from-violet-500 to-blue-600 rounded-xl flex items-center justify-center">
             <Brain className="w-5 h-5 text-white" />
@@ -194,7 +195,7 @@ export default function Parametres() {
       </div>
 
       {/* Objectifs */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
         <div className="flex items-center gap-3 mb-5">
           <div className="w-11 h-11 bg-blue-100 rounded-xl flex items-center justify-center">
             <Target className="w-5 h-5 text-blue-600" />
@@ -206,7 +207,7 @@ export default function Parametres() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wide">Appels / jour</label>
               <input

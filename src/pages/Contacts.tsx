@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   Plus, Search, X, CreditCard as Edit, Trash2, Phone, Mail, Tag,
   Clock, MapPin, Briefcase, Instagram, Facebook, Linkedin, Twitter,
@@ -17,7 +17,7 @@ import { usePermissions } from '../contexts/PermissionsContext';
 import { useBrand } from '../contexts/BrandContext';
 
 const STATUTS = ['Nouveau', 'En cours', 'Converti', 'Perdu'] as const;
-const TAGS_DISPONIBLES = ['Client', 'Prospect', 'Partenaire', 'VIP', 'Prioritaire', 'À relancer'];
+const TAGS_DISPONIBLES = ['ChatGPT Ads', 'Client', 'Prospect', 'Partenaire', 'VIP', 'Prioritaire', 'À relancer'];
 const PAYS = ['France', 'Israël'] as const;
 const SECTEUR_GROUPS: { label: string; secteurs: string[] }[] = [
   {
@@ -50,7 +50,7 @@ function findSecteurGroupe(secteur: string): string {
 
 const PAGE_SIZE = 15;
 
-type SortKey = 'nom' | 'prenom' | 'entreprise' | 'statut' | 'interet' | 'pays' | 'secteur_activite' | 'derniere_interaction' | 'created_at';
+type SortKey = 'nom' | 'prenom' | 'entreprise' | 'statut' | 'interet' | 'pays' | 'secteur_activite' | 'tags' | 'derniere_interaction' | 'created_at';
 type SortDir = 'asc' | 'desc';
 
 type ColumnDef = {
@@ -156,6 +156,10 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
   const colPanelRef = useRef<HTMLDivElement>(null);
   const [formData, setFormData] = useState({ ...emptyForm });
   const [secteurGroupe, setSecteurGroupe] = useState(SECTEUR_GROUPS[0].label);
+  const availableTags = useMemo(() => Array.from(new Set([
+    ...TAGS_DISPONIBLES,
+    ...contacts.flatMap(contact => contact.tags || []),
+  ].map(tag => tag.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'fr')), [contacts]);
 
   useEffect(() => { loadContacts(); }, [brand.id]);
 
@@ -225,6 +229,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
       else if (sortKey === 'interet') { av = a.interet || ''; bv = b.interet || ''; }
       else if (sortKey === 'pays') { av = a.pays; bv = b.pays; }
       else if (sortKey === 'secteur_activite') { av = a.secteur_activite || ''; bv = b.secteur_activite || ''; }
+      else if (sortKey === 'tags') { av = (a.tags || []).join(' '); bv = (b.tags || []).join(' '); }
       else if (sortKey === 'derniere_interaction') { av = a.derniere_interaction || ''; bv = b.derniere_interaction || ''; }
       else if (sortKey === 'created_at') { av = a.created_at; bv = b.created_at; }
       if (av < bv) return sortDir === 'asc' ? -1 : 1;
@@ -427,6 +432,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
       case 'pays': return <SortTh key={key} columnKey={key} col="pays" label="Pays" />;
       case 'entreprise': return <SortTh key={key} columnKey={key} col="nom" label="Nom du contact" />;
       case 'secteur': return <SortTh key={key} columnKey={key} col="secteur_activite" label="Secteur" />;
+      case 'tags': return <SortTh key={key} columnKey={key} col="tags" label="Tags" />;
       case 'derniere_interaction': return <SortTh key={key} columnKey={key} col="derniere_interaction" label="Dernière interaction" />;
       case 'created_at': return <SortTh key={key} columnKey={key} col="created_at" label="Ajouté le" />;
       default: {
@@ -465,11 +471,12 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Contacts</h1>
           <p className="text-sm text-slate-500 mt-0.5">{filteredContacts.length} contact(s) — 🇫🇷 {contacts.filter(c => c.pays === 'France').length} | 🇮🇱 {contacts.filter(c => c.pays === 'Israël').length}</p>
         </div>
+        <div className="flex flex-col gap-2 xs:flex-row sm:flex-row">
         <button
           onClick={() => { resetForm(); setShowModal(true); }}
           className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors text-sm font-semibold shadow-sm shadow-blue-500/30"
@@ -484,6 +491,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
           <Upload className="w-4 h-4" />
           Importer CSV
         </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -522,7 +530,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
           </select>
           <select value={filterTag} onChange={e => setFilterTag(e.target.value)} className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
             <option value="">Tous les tags</option>
-            {TAGS_DISPONIBLES.map(t => <option key={t} value={t}>{t}</option>)}
+            {availableTags.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           <div className="flex items-center gap-1">
             <button
@@ -575,7 +583,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
       </div>
 
       {/* Tab + Column toggle */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
           {(['list', 'map'] as const).map(tab => (
             <button key={tab} onClick={() => setActiveTab(tab)}
@@ -869,22 +877,24 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
           contact={sidePanelContact}
           onClose={() => setSidePanelContact(null)}
           onOpenFull={() => { onOpenContact?.(sidePanelContact.id); setSidePanelContact(null); }}
+          availableTags={availableTags}
+          onUpdated={() => void loadContacts()}
         />
       )}
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center rounded-t-2xl">
+            <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl">
               <h2 className="text-xl font-bold text-slate-900">{editingContact ? 'Modifier le contact' : 'Nouveau contact'}</h2>
               <button onClick={() => { setShowModal(false); resetForm(); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
+            <form onSubmit={handleSubmit} className="p-4 space-y-5 sm:p-6">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">Entreprise *</label>
                 <input required type="text" value={formData.entreprise} onChange={e => setFormData({ ...formData, entreprise: e.target.value })} placeholder="Nom de l’entreprise" className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">Prénom du contact</label>
                   <input type="text" value={formData.prenom} onChange={e => setFormData({ ...formData, prenom: e.target.value })} placeholder="Optionnel" className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
@@ -894,7 +904,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
                   <input type="text" value={formData.nom} onChange={e => setFormData({ ...formData, nom: e.target.value })} placeholder="Optionnel" className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">Pays *</label>
                   <select value={formData.pays} onChange={e => setFormData({ ...formData, pays: e.target.value as Contact['pays'] })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white">
@@ -927,7 +937,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">Email</label>
                   <input type="email" value={formData.email} onChange={e => setFormData({ ...formData, email: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
@@ -941,7 +951,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">Adresse</label>
                 <div className="space-y-2">
                   <input type="text" placeholder="Rue, numéro..." value={formData.adresse} onChange={e => setFormData({ ...formData, adresse: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <input type="text" placeholder="Code postal" value={formData.code_postal} onChange={e => setFormData({ ...formData, code_postal: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
                     <input type="text" placeholder="Ville" value={formData.ville} onChange={e => setFormData({ ...formData, ville: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
                   </div>
@@ -949,7 +959,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wide">Réseaux sociaux</label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {[
                     { key: 'instagram', icon: Instagram, color: 'text-pink-600', label: 'Instagram' },
                     { key: 'facebook', icon: Facebook, color: 'text-blue-600', label: 'Facebook' },
@@ -990,7 +1000,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
                     }}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">SIREN / SIRET</label>
                     <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2 bg-white">
@@ -1039,7 +1049,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
                     Score PageSpeed Insights
                     <span className="ml-2 text-slate-400 font-normal normal-case">0–49 lent • 50–89 moyen • 90+ rapide</span>
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="flex items-center gap-2 border border-slate-200 rounded-xl px-3 py-2 bg-white">
                       <Smartphone className="w-4 h-4 text-slate-400 flex-shrink-0" />
                       <span className="text-xs text-slate-500 flex-shrink-0">Mobile</span>
@@ -1085,7 +1095,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">Statut</label>
                   <select value={formData.statut} onChange={e => setFormData({ ...formData, statut: e.target.value as Contact['statut'] })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white">
@@ -1104,7 +1114,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wide">Tags</label>
                 <div className="flex flex-wrap gap-2">
-                  {TAGS_DISPONIBLES.map(tag => (
+                  {availableTags.map(tag => (
                     <button key={tag} type="button" onClick={() => toggleTag(tag)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${formData.tags.includes(tag) ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
                     >{tag}</button>

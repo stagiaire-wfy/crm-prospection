@@ -49,33 +49,106 @@ async function requireAdmin(service: SupabaseClient, req: Request) {
   return profile as { id: string; active_brand_id: string };
 }
 
-async function rewriteWithAi(html: string, apiKey: string, model: string, supabaseUrl: string) {
-  if (!apiKey) return html;
-  try {
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`,
-        "HTTP-Referer": supabaseUrl,
-        "X-Title": "WebFitYou CRM",
-      },
-      body: JSON.stringify({
-        model: model || "openai/gpt-4o",
-        messages: [
-          { role: "system", content: "Reecris cet email commercial en francais avec un ton professionnel et naturel. Preserve strictement le sens, les informations, les liens, les images et les balises HTML. Retourne uniquement le HTML." },
-          { role: "user", content: html },
-        ],
-        temperature: 0.85,
-        max_tokens: 4000,
-      }),
-    });
-    if (!response.ok) return html;
-    const data = await response.json();
-    return data.choices?.[0]?.message?.content || html;
-  } catch {
-    return html;
+type AiSettingRow = { user_id: string; cle: string; valeur: string; updated_at: string };
+
+async function resolveAiSettings(service: SupabaseClient, brandId: string, assignedTo: string | null) {
+  const { data, error } = await service.from("app_settings")
+    .select("user_id, cle, valeur, updated_at")
+    .eq("brand_id", brandId)
+    .in("cle", ["openrouter_api_key", "ai_model"])
+    .order("updated_at", { ascending: false });
+  if (error) throw new Error(`Configuration OpenRouter inaccessible : ${error.message}`);
+
+  const settings = (data || []) as AiSettingRow[];
+  const byUser = new Map<string, Record<string, string>>();
+  settings.forEach(setting => {
+    const current = byUser.get(setting.user_id) || {};
+    if (!(setting.cle in current)) current[setting.cle] = setting.valeur;
+    byUser.set(setting.user_id, current);
+  });
+
+  const { data: admins } = await service.from("profiles").select("id")
+    .eq("role", "admin").eq("active", true);
+  const preferredIds = [
+    assignedTo,
+    ...(admins || []).map(profile => String(profile.id)),
+    ...settings.filter(setting => setting.cle === "openrouter_api_key").map(setting => setting.user_id),
+  ].filter((id, index, list): id is string => Boolean(id) && list.indexOf(id) === index);
+
+  for (const userId of preferredIds) {
+    const userSettings = byUser.get(userId);
+    const apiKey = userSettings?.openrouter_api_key?.trim();
+    if (apiKey) return {
+      apiKey,
+      model: userSettings?.ai_model?.trim() || "openai/gpt-4o",
+      configuredBy: userId,
+    };
   }
+  throw new Error("Réécriture IA activée, mais aucune clé OpenRouter n'est configurée dans cet espace.");
+}
+
+const protectedHtmlReferences = (html: string) => Array.from(
+  html.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi),
+  match => match[1],
+);
+
+async function rewriteWithAi(subject: string, html: string, apiKey: string, model: string, supabaseUrl: string) {
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${apiKey}`,
+      "HTTP-Referer": supabaseUrl,
+      "X-Title": "WebFitYou CRM",
+    },
+    body: JSON.stringify({
+      model: model || "openai/gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `Tu reecris des emails commerciaux. Reecris l'objet ET les textes visibles du HTML avec un ton professionnel et naturel, dans la langue originale.
+Conserve strictement le sens, l'offre, les noms, chiffres, coordonnees, liens, images, signatures et toutes les balises/attributs HTML.
+N'ajoute et ne supprime aucune information. L'objet doit rester court et ne contenir ni balise HTML ni retour a la ligne.
+Retourne uniquement un objet JSON valide de la forme {"subject":"objet reformule","html":"HTML reformule"}, sans bloc Markdown ni commentaire.`,
+        },
+        { role: "user", content: JSON.stringify({ subject, html }) },
+      ],
+      temperature: 0.82,
+      max_tokens: 8000,
+    }),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 600);
+    throw new Error(`OpenRouter ${response.status} : ${detail || "réécriture refusée"}`);
+  }
+
+  const data = await response.json();
+  const rawContent = data.choices?.[0]?.message?.content;
+  if (typeof rawContent !== "string" || !rawContent.trim()) {
+    throw new Error("OpenRouter n'a retourné aucun contenu réécrit.");
+  }
+  const cleaned = rawContent.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
+  const jsonStart = cleaned.indexOf("{");
+  const jsonEnd = cleaned.lastIndexOf("}");
+  if (jsonStart < 0 || jsonEnd <= jsonStart) throw new Error("La réponse IA n'est pas un JSON exploitable.");
+
+  let rewritten: { subject?: unknown; html?: unknown };
+  try {
+    rewritten = JSON.parse(cleaned.slice(jsonStart, jsonEnd + 1));
+  } catch {
+    throw new Error("La réponse IA contient un JSON invalide ou tronqué.");
+  }
+  const rewrittenSubject = typeof rewritten.subject === "string" ? rewritten.subject.trim().replace(/[\r\n]+/g, " ") : "";
+  const rewrittenHtml = typeof rewritten.html === "string" ? rewritten.html.trim() : "";
+  if (!rewrittenSubject || !rewrittenHtml || !/<[a-z][\s\S]*>/i.test(rewrittenHtml)) {
+    throw new Error("L'IA n'a pas retourné un objet et un HTML valides.");
+  }
+  const missingReference = protectedHtmlReferences(html).find(reference => !rewrittenHtml.includes(reference));
+  if (missingReference) throw new Error("La réécriture IA a modifié ou supprimé un lien ou une image : envoi bloqué.");
+  if (rewrittenSubject === subject && rewrittenHtml === html) {
+    throw new Error("L'IA a retourné le mail sans aucune reformulation : envoi bloqué.");
+  }
+  return { subject: rewrittenSubject, html: rewrittenHtml };
 }
 
 Deno.serve(async (req: Request) => {
@@ -183,7 +256,8 @@ Deno.serve(async (req: Request) => {
       reply_to: brand.reply_to ? String(brand.reply_to) : null,
       unsubscribe_email: brand.unsubscribe_email ? String(brand.unsubscribe_email) : null,
       logo_url: brand.logo_url ? String(brand.logo_url) : null,
-      secret_name: 'RESEND_API_KEY_EPIDERME' as 'RESEND_API_KEY_EPIDERME' | 'RESEND_API_KEY_EPIDERM_ISRAEL',
+      provider: String(brand.email_provider || ''),
+      secret_name: brand.email_provider === 'gmail' ? 'GMAIL' : 'RESEND_API_KEY_EPIDERME',
     };
     if (brand.code === 'epiderme_ai') {
       if (!isIsraelCountry(contact.pays) && !isFranceCountry(contact.pays)) {
@@ -201,10 +275,13 @@ Deno.serve(async (req: Request) => {
         reply_to: routedSender.reply_to,
         unsubscribe_email: routedSender.unsubscribe_email,
         logo_url: routedSender.logo_url,
-        secret_name: routedSender.secret_name as 'RESEND_API_KEY_EPIDERME' | 'RESEND_API_KEY_EPIDERM_ISRAEL',
+        provider: String(routedSender.provider),
+        secret_name: String(routedSender.secret_name),
       };
     }
 
+    let subject = String(step.subject || template.objet || template.titre);
+    const originalSubject = subject;
     const { data: attempt, error: attemptError } = await service.from("email_sequence_attempts").insert({
       run_id: runId,
       enrollment_id: enrollmentId,
@@ -215,7 +292,8 @@ Deno.serve(async (req: Request) => {
       scheduled_for: enrollment.prochaine_execution,
       template_id: step.template_id,
       recipient_email: String(contact.email),
-      subject: step.subject || template.objet || template.titre,
+      subject,
+      original_subject: originalSubject,
       sender_code: emailSender.code,
       from_email: emailSender.from_email,
       status: "processing",
@@ -233,19 +311,36 @@ Deno.serve(async (req: Request) => {
       html = `<div style="font-family:Arial,sans-serif;white-space:pre-wrap;">${html}</div>`;
     }
 
-    if (sequence.rewrite_ia !== false && contact.assigned_to) {
-      const { data: settings } = await service.from("app_settings").select("cle, valeur")
-        .eq("user_id", contact.assigned_to).eq("brand_id", enrollment.brand_id)
-        .in("cle", ["openrouter_api_key", "ai_model"]);
-      const openrouterKey = settings?.find(item => item.cle === "openrouter_api_key")?.valeur || "";
-      const model = settings?.find(item => item.cle === "ai_model")?.valeur || "openai/gpt-4o";
-      html = await rewriteWithAi(html, openrouterKey, model, supabaseUrl);
+    if (sequence.rewrite_ia !== false) {
+      let attemptedModel: string | null = null;
+      try {
+        const aiSettings = await resolveAiSettings(service, String(enrollment.brand_id), contact.assigned_to ? String(contact.assigned_to) : null);
+        attemptedModel = aiSettings.model;
+        const rewritten = await rewriteWithAi(subject, html, aiSettings.apiKey, aiSettings.model, supabaseUrl);
+        subject = rewritten.subject;
+        html = rewritten.html;
+        const { error: aiTrackingError } = await service.from("email_sequence_attempts").update({
+          subject,
+          original_subject: originalSubject,
+          ai_rewritten: true,
+          ai_model: aiSettings.model,
+          ai_warning: null,
+        }).eq("id", attemptId);
+        if (aiTrackingError) throw new Error(`Réécriture effectuée mais suivi IA impossible : ${aiTrackingError.message}`);
+      } catch (aiError) {
+        const warning = `Le mail original a été envoyé car la reformulation IA a échoué : ${aiError instanceof Error ? aiError.message : "erreur inconnue"}`;
+        const { error: warningTrackingError } = await service.from("email_sequence_attempts").update({
+          ai_rewritten: false,
+          ai_model: attemptedModel,
+          ai_warning: warning.slice(0, 2000),
+          ai_warning_acknowledged_at: null,
+        }).eq("id", attemptId);
+        if (warningTrackingError) throw new Error(`Échec IA et avertissement impossible à enregistrer : ${warningTrackingError.message}`);
+      }
     }
-
-    const subject = step.subject || template.objet || template.titre;
     let provider = "gmail";
     let providerMessageId = "";
-    if (brand.email_provider === "resend") {
+    if (emailSender.provider === "resend") {
       const result = await sendEmailViaResend({
         to: String(contact.email), subject, html,
         fromName: emailSender.from_name, fromEmail: emailSender.from_email,
@@ -257,9 +352,16 @@ Deno.serve(async (req: Request) => {
       });
       provider = "resend";
       providerMessageId = result.id;
-    } else {
-      const result = await sendEmailViaGmail({ to: String(contact.email), subject, html });
+    } else if (emailSender.provider === "gmail") {
+      const result = await sendEmailViaGmail({
+        to: String(contact.email), subject, html,
+        fromName: emailSender.from_name,
+        fromEmail: emailSender.from_email,
+        credentialPrefix: emailSender.secret_name,
+      });
       providerMessageId = result.id;
+    } else {
+      throw new Error(`Fournisseur email non pris en charge : ${emailSender.provider}`);
     }
 
     const { error: completeError } = await service.rpc("complete_email_sequence_step", {

@@ -224,14 +224,14 @@ export default function Agenda() {
   };
 
   return (
-    <div className="p-8">
+    <div className="p-0">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">Agenda et Statistiques</h1>
+        <h1 className="text-2xl font-bold text-gray-800 mb-2 sm:text-3xl">Agenda et Statistiques</h1>
         <p className="text-gray-600">Suivez l'évolution de vos contacts et interactions</p>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
-        <div className="xl:col-span-2 bg-white rounded-xl shadow-md p-6">
+        <div className="xl:col-span-2 bg-white rounded-xl shadow-md p-3 sm:p-6">
           <div className="flex items-center justify-between mb-6">
             <button
               onClick={prevMonth}
@@ -270,7 +270,7 @@ export default function Agenda() {
                 <button
                   key={idx}
                   onClick={() => handleDayClick(cell.year, cell.month, cell.day)}
-                  className={`relative min-h-[72px] rounded-lg p-1.5 text-left transition-all border ${
+                  className={`relative min-h-[44px] rounded-lg p-1 text-left transition-all border sm:min-h-[72px] sm:p-1.5 ${
                     isSelected
                       ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-500/30'
                       : isToday
@@ -280,13 +280,13 @@ export default function Agenda() {
                       : 'bg-gray-50 border-transparent text-gray-300'
                   }`}
                 >
-                  <span className={`text-sm font-semibold block mb-1 ${
+                  <span className={`block text-xs font-semibold sm:mb-1 sm:text-sm ${
                     isSelected ? 'text-white' : isToday ? 'text-blue-700' : ''
                   }`}>
                     {cell.day}
                   </span>
                   {hasActivity && (
-                    <div className="space-y-0.5">
+                    <div className="hidden space-y-0.5 sm:block">
                       {data!.contacts > 0 && (
                         <div className={`flex items-center gap-1 text-xs rounded px-1 py-0.5 ${
                           isSelected ? 'bg-blue-500 text-white' : 'bg-blue-100 text-blue-700'
@@ -310,7 +310,7 @@ export default function Agenda() {
             })}
           </div>
 
-          <div className="mt-4 pt-4 border-t border-gray-100 flex items-center gap-6 text-sm text-gray-500">
+          <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-3 text-xs text-gray-500 sm:gap-6 sm:text-sm">
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-1 bg-blue-100 text-blue-700 rounded px-2 py-0.5">
                 <Users className="w-3 h-3" />
@@ -329,7 +329,7 @@ export default function Agenda() {
         </div>
 
         <div className="space-y-4">
-          <div className="bg-white rounded-xl shadow-md p-6">
+          <div className="bg-white rounded-xl shadow-md p-4 sm:p-6">
             <div className="flex gap-2 mb-4">
               {(['day', 'week', 'month'] as FilterPeriod[]).map((p) => (
                 <button
@@ -387,7 +387,7 @@ export default function Agenda() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-md p-6">
+      <div className="bg-white rounded-xl shadow-md p-4 sm:p-6">
         <h2 className="text-xl font-semibold text-gray-800 mb-6">Interactions par Type</h2>
 
         {Object.keys(stats.interactionsByType).length === 0 ? (

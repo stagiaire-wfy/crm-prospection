@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import { Bell, X, ChevronRight, Clock, AlertCircle } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { Bell, X, ChevronRight, Clock, AlertCircle, Bot, Check } from 'lucide-react';
 import { useRelanceNotifications } from '../hooks/useRelanceNotifications';
 import { supabase } from '../lib/supabase';
 
@@ -7,10 +7,43 @@ type Props = {
   onNavigate: (page: string) => void;
 };
 
+type AiWarningAlert = {
+  id: string;
+  ai_warning: string;
+  ai_model: string | null;
+  recipient_email: string | null;
+  subject: string | null;
+  started_at: string;
+  contacts?: { entreprise: string; prenom: string; nom: string } | null;
+  email_sequences?: { titre: string } | null;
+};
+
 export default function NotificationBell({ onNavigate }: Props) {
-  const { alerts, count, reload } = useRelanceNotifications();
+  const { alerts, count: relanceCount, reload } = useRelanceNotifications();
+  const [aiWarnings, setAiWarnings] = useState<AiWarningAlert[]>([]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const count = relanceCount + aiWarnings.length;
+
+  const loadAiWarnings = useCallback(async () => {
+    const { data } = await supabase.from('email_sequence_attempts')
+      .select('id, ai_warning, ai_model, recipient_email, subject, started_at, contacts(entreprise, prenom, nom), email_sequences(titre)')
+      .not('ai_warning', 'is', null)
+      .is('ai_warning_acknowledged_at', null)
+      .order('started_at', { ascending: false })
+      .limit(20);
+    setAiWarnings((data || []) as unknown as AiWarningAlert[]);
+  }, []);
+
+  useEffect(() => {
+    void loadAiWarnings();
+    const interval = window.setInterval(() => void loadAiWarnings(), 30000);
+    return () => window.clearInterval(interval);
+  }, [loadAiWarnings]);
+
+  useEffect(() => {
+    if (open) { void loadAiWarnings(); reload(); }
+  }, [open, loadAiWarnings, reload]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -23,6 +56,13 @@ export default function NotificationBell({ onNavigate }: Props) {
   const markDone = async (id: string) => {
     await supabase.from('relances').update({ statut: 'fait' }).eq('id', id);
     reload();
+  };
+
+  const acknowledgeAiWarning = async (id: string) => {
+    const { error } = await supabase.from('email_sequence_attempts')
+      .update({ ai_warning_acknowledged_at: new Date().toISOString() })
+      .eq('id', id);
+    if (!error) setAiWarnings(current => current.filter(warning => warning.id !== id));
   };
 
   const fmtDate = (d: string) =>
@@ -43,25 +83,40 @@ export default function NotificationBell({ onNavigate }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 overflow-hidden">
+        <div className="fixed left-3 right-3 top-16 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-slate-600" />
-              <p className="font-semibold text-slate-900 text-sm">Relances à faire</p>
+              <p className="font-semibold text-slate-900 text-sm">Notifications</p>
             </div>
             <button onClick={() => setOpen(false)} className="p-1 hover:bg-slate-100 rounded-lg">
               <X className="w-3.5 h-3.5 text-slate-400" />
             </button>
           </div>
 
-          {alerts.length === 0 ? (
+          {alerts.length === 0 && aiWarnings.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <Bell className="w-8 h-8 text-slate-200 mx-auto mb-2" />
-              <p className="text-sm text-slate-400 font-medium">Aucune relance en attente</p>
+              <p className="text-sm text-slate-400 font-medium">Aucune notification</p>
               <p className="text-xs text-slate-300 mt-1">Vous êtes à jour !</p>
             </div>
           ) : (
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-50">
+            <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              {aiWarnings.map(warning => {
+                const contactName = warning.contacts?.entreprise || [warning.contacts?.prenom, warning.contacts?.nom].filter(Boolean).join(' ') || warning.recipient_email || 'Prospect';
+                return <div key={warning.id} className="bg-amber-50/60 px-4 py-3">
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-amber-500 text-white"><Bot className="h-4 w-4" /></div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5"><p className="truncate text-sm font-semibold text-slate-900">Reformulation IA impossible</p><span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">MAIL ENVOYÉ</span></div>
+                      <p className="mt-0.5 truncate text-xs font-medium text-slate-700">{contactName} · {warning.email_sequences?.titre || warning.subject || 'Séquence'}</p>
+                      <p className="mt-1 line-clamp-3 text-[10px] leading-relaxed text-amber-800">{warning.ai_warning}</p>
+                      {warning.ai_model && <p className="mt-1 text-[9px] font-semibold text-amber-600">Modèle : {warning.ai_model}</p>}
+                    </div>
+                    <button onClick={() => void acknowledgeAiWarning(warning.id)} className="flex-shrink-0 rounded-lg bg-white p-1.5 text-emerald-600 shadow-sm hover:bg-emerald-50" title="Marquer comme lu"><Check className="h-3.5 w-3.5" /></button>
+                  </div>
+                </div>;
+              })}
               {alerts.map(alert => (
                 <div key={alert.id} className={`px-4 py-3 flex items-start gap-3 hover:bg-slate-50 transition-colors ${alert.isToday ? 'bg-amber-50/50' : alert.isPast ? 'bg-red-50/30' : ''}`}>
                   <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 mt-0.5 ${alert.isPast && !alert.isToday ? 'bg-red-400' : 'bg-amber-400'}`}>
@@ -92,14 +147,9 @@ export default function NotificationBell({ onNavigate }: Props) {
             </div>
           )}
 
-          <div className="px-4 py-3 border-t border-slate-100">
-            <button
-              onClick={() => { onNavigate('taches'); setOpen(false); }}
-              className="w-full flex items-center justify-center gap-2 text-sm text-blue-600 font-semibold hover:text-blue-700 transition-colors"
-            >
-              Voir toutes les relances
-              <ChevronRight className="w-4 h-4" />
-            </button>
+          <div className="grid gap-2 border-t border-slate-100 px-4 py-3">
+            {aiWarnings.length > 0 && <button onClick={() => { sessionStorage.setItem('crm_admin_tab', 'sequences'); onNavigate('administration'); setOpen(false); }} className="flex w-full items-center justify-center gap-2 text-sm font-semibold text-violet-600 hover:text-violet-700">Voir le journal des emails<ChevronRight className="h-4 w-4" /></button>}
+            {alerts.length > 0 && <button onClick={() => { onNavigate('taches'); setOpen(false); }} className="flex w-full items-center justify-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700">Voir toutes les relances<ChevronRight className="h-4 w-4" /></button>}
           </div>
         </div>
       )}

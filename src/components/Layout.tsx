@@ -1,4 +1,5 @@
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
+import { Menu } from 'lucide-react';
 import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
 import type { Profile } from '../types/database';
@@ -15,6 +16,7 @@ type LayoutProps = {
 const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Tableau de bord',
   contacts: 'Contacts',
+  suivi: 'Suivi des tirages',
   interactions: 'Interactions',
   taches: 'Tâches & Relances',
   agenda: 'Agenda',
@@ -26,16 +28,20 @@ const PAGE_TITLES: Record<string, string> = {
 };
 
 export default function Layout({ currentPage, onNavigate, children, profile }: LayoutProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const today = formatInTimezone(new Date(), profile?.timezone, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const title = PAGE_TITLES[currentPage] || '';
 
   return (
-    <div className="flex min-h-screen bg-slate-50 overflow-hidden">
-      <Sidebar currentPage={currentPage} onNavigate={onNavigate} profile={profile} />
-      <div className="flex-1 ml-64 min-w-0 flex flex-col overflow-x-hidden">
+    <div className="flex min-h-screen bg-slate-50 overflow-x-hidden">
+      <Sidebar currentPage={currentPage} onNavigate={onNavigate} profile={profile} mobileOpen={mobileMenuOpen} onMobileClose={() => setMobileMenuOpen(false)} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden lg:ml-64">
         {/* Topbar */}
-        <header className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-6 flex-shrink-0 sticky top-0 z-30">
+        <header className="sticky top-0 z-30 flex h-14 flex-shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4 lg:px-6">
           <div className="flex items-center gap-3">
+            <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Ouvrir le menu" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden">
+              <Menu className="h-5 w-5" />
+            </button>
             <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
           </div>
           <div className="flex items-center gap-3">
@@ -51,7 +57,7 @@ export default function Layout({ currentPage, onNavigate, children, profile }: L
         </header>
         {/* Content */}
         <main className="flex-1 min-w-0 overflow-x-hidden">
-          <div className="p-6 min-w-0">
+          <div className="min-w-0 p-3 sm:p-4 lg:p-6">
             {children}
           </div>
         </main>

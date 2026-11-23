@@ -13,6 +13,7 @@ import Rapport from './pages/Rapport';
 import Pointage from './pages/Pointage';
 import ProgrammationAppels from './pages/ProgrammationAppels';
 import Administration from './pages/Administration';
+import SuiviProspection from './pages/SuiviProspection';
 import { supabase } from './lib/supabase';
 import type { Contact, Profile } from './types/database';
 import { PermissionsProvider } from './contexts/PermissionsContext';
@@ -152,6 +153,8 @@ function App() {
         return <Pointage timezone={profile?.timezone} />;
       case 'programmation-appels':
         return <ProgrammationAppels onOpenContact={navigateToContact} />;
+      case 'suivi':
+        return <SuiviProspection />;
       case 'administration':
         return profile?.role === 'admin' ? <Administration onOpenContact={navigateToContact} /> : <Dashboard />;
       default:

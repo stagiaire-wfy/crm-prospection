@@ -201,10 +201,10 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
   const initials = `${contact.prenom?.[0] || ''}${contact.nom?.[0] || ''}`.toUpperCase();
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto">
         {/* Header */}
-        <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex items-center justify-between rounded-t-2xl z-10">
+        <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex items-center justify-between rounded-t-2xl z-10">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
               {initials}
@@ -219,7 +219,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-4 space-y-5 sm:p-6">
           {/* Quick Email Send */}
           {contact.email && emailTemplates.length > 0 && (
             <div className="border border-blue-200 rounded-xl overflow-hidden bg-blue-50/30">

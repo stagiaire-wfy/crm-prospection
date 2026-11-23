@@ -296,13 +296,13 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
         <div className="h-28 bg-gradient-to-r from-slate-800 to-slate-700 rounded-t-2xl" />
 
         {/* Content below banner — avatar overlaps via negative margin on wrapper */}
-        <div className="px-6 pb-6">
+        <div className="px-4 pb-5 sm:px-6 sm:pb-6">
           {/* Avatar + actions row */}
-          <div className="flex items-start justify-between -mt-10">
+          <div className="flex flex-col items-start gap-3 -mt-10 sm:flex-row sm:justify-between">
             <div className="w-20 h-20 rounded-2xl border-4 border-white bg-blue-600 flex items-center justify-center shadow-lg flex-shrink-0">
               <span className="text-2xl font-bold text-white">{initials || '?'}</span>
             </div>
-            <div className="flex items-center gap-2 pt-12">
+            <div className="flex w-full flex-wrap items-center gap-2 pt-0 sm:w-auto sm:justify-end sm:pt-12">
               <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${STATUT_COLORS[contact.statut]}`}>
                 {contact.statut}
               </span>
@@ -620,7 +620,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
                       >{t}</button>
                     ))}
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-semibold text-slate-500 mb-1">Date et heure <span className="font-normal">({timezone})</span></label>
                       <input type="datetime-local" value={iForm.date_heure} onChange={e => setIForm(f => ({ ...f, date_heure: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
@@ -710,7 +710,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
                       <label className="block text-xs font-semibold text-slate-500 mb-1">Description</label>
                       <input type="text" value={tForm.description} onChange={e => setTForm(f => ({ ...f, description: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="block text-xs font-semibold text-slate-500 mb-1">Échéance <span className="font-normal text-slate-400">({timezone})</span></label>
                         <input type="datetime-local" value={tForm.date_echeance} onChange={e => setTForm(f => ({ ...f, date_echeance: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />

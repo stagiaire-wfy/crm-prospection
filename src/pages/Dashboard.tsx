@@ -163,15 +163,15 @@ export default function Dashboard() {
   return (
     <div className="space-y-8">
       <div>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">Tableau de bord</h1>
+            <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Tableau de bord</h1>
             <p className="text-slate-600 mt-2">Vue d'ensemble de votre activité aujourd'hui</p>
           </div>
           <div className="relative" ref={paysDropdownRef}>
             <button
               onClick={() => setPaysDropdownOpen(o => !o)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm min-w-40"
+              className="flex w-full items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm min-w-40 sm:w-auto"
             >
               {filterPays ? (
                 <>

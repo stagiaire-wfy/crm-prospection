@@ -133,7 +133,8 @@ Deno.serve(async (req: Request) => {
       code: String(brand.code), country: '', from_name: String(brand.from_name), from_email: String(brand.from_email),
       reply_to: brand.reply_to as string | null, unsubscribe_email: brand.unsubscribe_email as string | null,
       logo_url: brand.logo_url as string | null,
-      secret_name: 'RESEND_API_KEY_EPIDERME' as 'RESEND_API_KEY_EPIDERME' | 'RESEND_API_KEY_EPIDERM_ISRAEL',
+      provider: String(brand.email_provider),
+      secret_name: brand.email_provider === 'gmail' ? 'GMAIL' : 'RESEND_API_KEY_EPIDERME',
     };
     let routing = 'brand_default';
 
@@ -168,14 +169,15 @@ Deno.serve(async (req: Request) => {
         reply_to: configuredSender.reply_to,
         unsubscribe_email: configuredSender.unsubscribe_email,
         logo_url: configuredSender.logo_url,
-        secret_name: configuredSender.secret_name as 'RESEND_API_KEY_EPIDERME' | 'RESEND_API_KEY_EPIDERM_ISRAEL',
+        provider: String(configuredSender.provider),
+        secret_name: String(configuredSender.secret_name),
       };
     }
 
     let provider = 'gmail';
     let messageId = '';
     let threadId: string | undefined;
-    if (brand.email_provider === "resend") {
+    if (sender.provider === "resend") {
       const data = await sendEmailViaResend({
         to, subject, html, text, attachment,
         fromName: sender.from_name, fromEmail: sender.from_email,
@@ -184,10 +186,17 @@ Deno.serve(async (req: Request) => {
       });
       provider = 'resend';
       messageId = data.id;
-    } else {
-      const data = await sendEmailViaGmail({ to, subject, html, text, attachment });
+    } else if (sender.provider === "gmail") {
+      const data = await sendEmailViaGmail({
+        to, subject, html, text, attachment,
+        fromName: sender.from_name,
+        fromEmail: sender.from_email,
+        credentialPrefix: sender.secret_name,
+      });
       messageId = data.id;
       threadId = data.threadId;
+    } else {
+      throw new Error(`Fournisseur email non pris en charge : ${sender.provider}`);
     }
 
     let trackingWarning: string | null = null;

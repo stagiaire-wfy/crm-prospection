@@ -51,6 +51,22 @@ export type Contact = {
   email_opt_out_reason?: string;
 };
 
+export type LeadDrawTracking = {
+  id: string;
+  brand_id: string;
+  country: 'France' | 'Israël';
+  region: string;
+  city: string;
+  sector: string;
+  status: 'todo' | 'in_progress' | 'filled';
+  prospects_found: number;
+  searched_on: string;
+  notes: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Interaction = {
   id: string;
   contact_id: string;
@@ -118,6 +134,7 @@ export type Template = {
   id: string;
   titre: string;
   objet: string;
+  categorie: string;
   type: 'Email' | 'WhatsApp' | 'SMS';
   contenu: string;
   variables: string[];
@@ -128,6 +145,7 @@ export type Template = {
 export type ScriptPhoning = {
   id: string;
   titre: string;
+  categorie: string;
   contenu: string;
   actif: boolean;
   created_at: string;
@@ -185,6 +203,12 @@ export type Database = {
         Insert: Omit<Contact, 'id' | 'created_at' | 'updated_at' | 'assigned_to' | 'created_by'>
           & Partial<Pick<Contact, 'assigned_to' | 'created_by'>>;
         Update: Partial<Omit<Contact, 'id' | 'created_at' | 'updated_at'>>;
+      };
+      lead_draw_tracking: {
+        Row: LeadDrawTracking;
+        Insert: Omit<LeadDrawTracking, 'id' | 'created_at' | 'updated_at' | 'created_by'>
+          & Partial<Pick<LeadDrawTracking, 'created_by'>>;
+        Update: Partial<Omit<LeadDrawTracking, 'id' | 'brand_id' | 'created_at' | 'updated_at' | 'created_by'>>;
       };
       interactions: {
         Row: Interaction;

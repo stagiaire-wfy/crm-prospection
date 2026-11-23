@@ -3,6 +3,9 @@ type GmailSendInput = {
   subject: string;
   html: string;
   text?: string;
+  fromName?: string;
+  fromEmail?: string;
+  credentialPrefix?: string;
   attachment?: {
     filename: string;
     contentType: string;
@@ -54,14 +57,16 @@ export const htmlToText = (html: string) => html
   .replace(/\n{3,}/g, "\n\n")
   .trim();
 
-async function gmailAccessToken() {
+const gmailSecretName = (prefix: string, suffix: string) => `${prefix.replace(/[^A-Z0-9_]/gi, '').toUpperCase()}_${suffix}`;
+
+async function gmailAccessToken(credentialPrefix = 'GMAIL') {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: requiredSecret("GMAIL_CLIENT_ID"),
-      client_secret: requiredSecret("GMAIL_CLIENT_SECRET"),
-      refresh_token: requiredSecret("GMAIL_REFRESH_TOKEN"),
+      client_id: requiredSecret(gmailSecretName(credentialPrefix, "CLIENT_ID")),
+      client_secret: requiredSecret(gmailSecretName(credentialPrefix, "CLIENT_SECRET")),
+      refresh_token: requiredSecret(gmailSecretName(credentialPrefix, "REFRESH_TOKEN")),
       grant_type: "refresh_token",
     }),
   });
@@ -75,7 +80,9 @@ async function gmailAccessToken() {
 }
 
 function mimeMessage(input: GmailSendInput) {
-  const fromEmail = requiredSecret("GMAIL_FROM_EMAIL");
+  const credentialPrefix = input.credentialPrefix || 'GMAIL';
+  const fromEmail = input.fromEmail?.trim() || requiredSecret(gmailSecretName(credentialPrefix, "FROM_EMAIL"));
+  const fromName = stripHeaderBreaks(input.fromName || 'WebFitYou');
   const to = stripHeaderBreaks(input.to);
   const subject = stripHeaderBreaks(input.subject);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
@@ -100,7 +107,7 @@ function mimeMessage(input: GmailSendInput) {
   ];
 
   const headers = [
-    `From: WebFitYou <${stripHeaderBreaks(fromEmail)}>`,
+    `From: ${fromName} <${stripHeaderBreaks(fromEmail)}>`,
     `To: ${to}`,
     `Subject: =?UTF-8?B?${utf8Base64(subject)}?=`,
     "MIME-Version: 1.0",
@@ -141,7 +148,7 @@ function mimeMessage(input: GmailSendInput) {
 }
 
 export async function sendEmailViaGmail(input: GmailSendInput): Promise<GmailSendResult> {
-  const accessToken = await gmailAccessToken();
+  const accessToken = await gmailAccessToken(input.credentialPrefix);
   const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST",
     headers: {

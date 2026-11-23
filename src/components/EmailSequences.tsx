@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Plus, X, Trash2, Play, Pause, Mail, Clock, Users, Check, ChevronRight, CreditCard as EditIcon, Search, MapPin, Briefcase, Brain } from 'lucide-react';
+import { Plus, X, Trash2, Play, Pause, Mail, Clock, Users, Check, ChevronRight, CreditCard as EditIcon, Search, MapPin, Briefcase, Brain, CalendarDays, Filter, Copy } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Template, Contact } from '../types/database';
 import { usePermissions } from '../contexts/PermissionsContext';
@@ -14,6 +14,7 @@ type SequenceStep = {
 type EmailSequence = {
   id: string;
   titre: string;
+  categorie: string;
   description: string;
   etapes: SequenceStep[];
   actif: boolean;
@@ -37,10 +38,22 @@ type Enrollment = {
   contacts?: Contact;
 };
 
-type EnrollMode = 'individual' | 'sector' | 'location';
+type EnrollMode = 'individual' | 'sector' | 'location' | 'date';
+
+const localDateKey = (value: string | Date) => {
+  const date = value instanceof Date ? value : new Date(value);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const formatCalendarDate = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString('fr-FR', {
+  weekday: 'short', day: '2-digit', month: 'short', year: 'numeric',
+});
 
 export default function EmailSequences() {
-  const { canModify, canDelete } = usePermissions();
+  const { canAdd, canModify, canDelete } = usePermissions();
   const { brand } = useBrand();
   const [sequences, setSequences] = useState<EmailSequence[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -53,6 +66,8 @@ export default function EmailSequences() {
   const [enrolling, setEnrolling] = useState(false);
   const [operationMessage, setOperationMessage] = useState('');
   const [selectedSeq, setSelectedSeq] = useState<EmailSequence | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   // Enrollment selection state
   const [enrollMode, setEnrollMode] = useState<EnrollMode>('individual');
@@ -60,9 +75,11 @@ export default function EmailSequences() {
   const [enrollSearch, setEnrollSearch] = useState('');
   const [enrollSector, setEnrollSector] = useState('');
   const [enrollLocation, setEnrollLocation] = useState('');
+  const [enrollDate, setEnrollDate] = useState(localDateKey(new Date()));
 
   const [form, setForm] = useState({
     titre: '',
+    categorie: '',
     description: '',
     etapes: [{ delay_days: 0, template_id: '', subject: '' }] as SequenceStep[],
     actif: true,
@@ -90,19 +107,86 @@ export default function EmailSequences() {
     finally { setLoading(false); }
   };
 
-  // Derived lists for filters
-  const sectors = useMemo(() => {
-    const s = new Set(contacts.map(c => c.secteur_activite).filter(Boolean));
-    return Array.from(s).sort();
-  }, [contacts]);
+  const countryCompatibleContacts = useMemo(() => {
+    if (brand.code === 'epiderme_ai' && showEnrollModal?.target_country) {
+      return contacts.filter(contact => contact.pays === showEnrollModal.target_country);
+    }
+    return contacts;
+  }, [contacts, brand.code, showEnrollModal]);
 
-  const locations = useMemo(() => {
-    const s = new Set(contacts.map(c => c.pays).filter(Boolean));
-    return Array.from(s).sort();
-  }, [contacts]);
+  const enrollableContacts = useMemo(() => {
+    let list = countryCompatibleContacts.filter(contact => contact.email);
+    if (showEnrollModal) {
+      const enrolled = new Set(enrollments
+        .filter(enrollment => enrollment.sequence_id === showEnrollModal.id && enrollment.statut === 'active')
+        .map(enrollment => enrollment.contact_id));
+      list = list.filter(contact => !enrolled.has(contact.id));
+    }
+    return list;
+  }, [countryCompatibleContacts, showEnrollModal, enrollments]);
+
+  const sectorStats = useMemo(() => {
+    const stats = new Map<string, { total: number; available: number }>();
+    countryCompatibleContacts.forEach(contact => {
+      const sector = contact.secteur_activite?.trim();
+      if (!sector) return;
+      const current = stats.get(sector) || { total: 0, available: 0 };
+      current.total += 1;
+      stats.set(sector, current);
+    });
+    enrollableContacts.forEach(contact => {
+      const sector = contact.secteur_activite?.trim();
+      if (sector && stats.has(sector)) stats.get(sector)!.available += 1;
+    });
+    return Array.from(stats.entries()).map(([label, counts]) => ({ label, ...counts }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+  }, [countryCompatibleContacts, enrollableContacts]);
+
+  const locationStats = useMemo(() => {
+    const stats = new Map<string, { key: string; label: string; type: 'country' | 'city'; total: number; available: number }>();
+    const add = (key: string, label: string, type: 'country' | 'city', available: boolean) => {
+      const current = stats.get(key) || { key, label, type, total: 0, available: 0 };
+      current.total += available ? 0 : 1;
+      current.available += available ? 1 : 0;
+      stats.set(key, current);
+    };
+    countryCompatibleContacts.forEach(contact => {
+      if (contact.pays?.trim()) add(`country:${contact.pays.trim()}`, `Pays · ${contact.pays.trim()}`, 'country', false);
+      if (contact.ville?.trim()) add(`city:${contact.ville.trim()}`, `Ville · ${contact.ville.trim()}`, 'city', false);
+    });
+    enrollableContacts.forEach(contact => {
+      if (contact.pays?.trim()) add(`country:${contact.pays.trim()}`, `Pays · ${contact.pays.trim()}`, 'country', true);
+      if (contact.ville?.trim()) add(`city:${contact.ville.trim()}`, `Ville · ${contact.ville.trim()}`, 'city', true);
+    });
+    return Array.from(stats.values()).sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label, 'fr'));
+  }, [countryCompatibleContacts, enrollableContacts]);
+
+  const dateStats = useMemo(() => {
+    const stats = new Map<string, { total: number; available: number }>();
+    countryCompatibleContacts.forEach(contact => {
+      const key = localDateKey(contact.created_at);
+      const current = stats.get(key) || { total: 0, available: 0 };
+      current.total += 1;
+      stats.set(key, current);
+    });
+    enrollableContacts.forEach(contact => {
+      const key = localDateKey(contact.created_at);
+      const current = stats.get(key) || { total: 0, available: 0 };
+      current.available += 1;
+      stats.set(key, current);
+    });
+    return Array.from(stats.entries()).map(([date, counts]) => ({ date, ...counts }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [countryCompatibleContacts, enrollableContacts]);
+
+  const matchesLocation = (contact: Contact, location: string) => {
+    const [type, ...valueParts] = location.split(':');
+    const value = valueParts.join(':');
+    return type === 'country' ? contact.pays === value : type === 'city' ? contact.ville === value : false;
+  };
 
   const filteredEnrollContacts = useMemo(() => {
-    let list = contacts.filter(c => c.email);
+    let list = [...enrollableContacts];
     if (brand.code === 'epiderme_ai' && showEnrollModal?.target_country) {
       list = list.filter(c => c.pays === showEnrollModal.target_country);
     }
@@ -110,7 +194,10 @@ export default function EmailSequences() {
       list = list.filter(c => c.secteur_activite === enrollSector);
     }
     if (enrollMode === 'location' && enrollLocation) {
-      list = list.filter(c => c.pays === enrollLocation);
+      list = list.filter(c => matchesLocation(c, enrollLocation));
+    }
+    if (enrollMode === 'date' && enrollDate) {
+      list = list.filter(c => localDateKey(c.created_at) === enrollDate);
     }
     if (enrollSearch) {
       const term = enrollSearch.toLowerCase();
@@ -120,16 +207,11 @@ export default function EmailSequences() {
         (c.email || '').toLowerCase().includes(term)
       );
     }
-    // Exclude already enrolled in this sequence
-    if (showEnrollModal) {
-      const enrolled = new Set(enrollments.filter(e => e.sequence_id === showEnrollModal.id && e.statut === 'active').map(e => e.contact_id));
-      list = list.filter(c => !enrolled.has(c.id));
-    }
     return list;
-  }, [contacts, enrollMode, enrollSector, enrollLocation, enrollSearch, showEnrollModal, enrollments, brand.code]);
+  }, [enrollableContacts, enrollMode, enrollSector, enrollLocation, enrollDate, enrollSearch, showEnrollModal, brand.code]);
 
   const resetForm = () => {
-    setForm({ titre: '', description: '', etapes: [{ delay_days: 0, template_id: '', subject: '' }], actif: true, delai_base_minutes: 3, alea_pourcentage: 30, rewrite_ia: true, target_country: 'France' });
+    setForm({ titre: '', categorie: '', description: '', etapes: [{ delay_days: 0, template_id: '', subject: '' }], actif: true, delai_base_minutes: 3, alea_pourcentage: 30, rewrite_ia: true, target_country: 'France' });
     setEditingSeq(null);
   };
 
@@ -161,6 +243,7 @@ export default function EmailSequences() {
     setEditingSeq(seq);
     setForm({
       titre: seq.titre,
+      categorie: seq.categorie || '',
       description: seq.description,
       etapes: seq.etapes.length > 0 ? seq.etapes : [{ delay_days: 0, template_id: '', subject: '' }],
       actif: seq.actif,
@@ -177,6 +260,47 @@ export default function EmailSequences() {
     await supabase.from('email_sequences').delete().eq('id', id);
     if (selectedSeq?.id === id) setSelectedSeq(null);
     loadData();
+  };
+
+  const getDuplicateTitle = (sourceTitle: string) => {
+    const firstTitle = `${sourceTitle} (copie)`;
+    const existingTitles = new Set(sequences.map(sequence => sequence.titre.trim().toLocaleLowerCase('fr')));
+    if (!existingTitles.has(firstTitle.toLocaleLowerCase('fr'))) return firstTitle;
+
+    let copyNumber = 2;
+    while (existingTitles.has(`${sourceTitle} (copie ${copyNumber})`.toLocaleLowerCase('fr'))) copyNumber += 1;
+    return `${sourceTitle} (copie ${copyNumber})`;
+  };
+
+  const handleDuplicate = async (seq: EmailSequence) => {
+    if (duplicatingId) return;
+    setDuplicatingId(seq.id);
+    setOperationMessage('');
+    try {
+      const payload = {
+        brand_id: brand.id,
+        titre: getDuplicateTitle(seq.titre),
+        categorie: seq.categorie || '',
+        description: seq.description || '',
+        etapes: seq.etapes.map(step => ({ ...step })),
+        actif: seq.actif,
+        delai_base_minutes: seq.delai_base_minutes || 3,
+        alea_pourcentage: seq.alea_pourcentage ?? 30,
+        rewrite_ia: seq.rewrite_ia !== false,
+        target_country: brand.code === 'epiderme_ai' ? seq.target_country : null,
+      };
+      const { data, error } = await supabase.from('email_sequences').insert([payload]).select('*').single();
+      if (error) throw error;
+
+      setSequences(current => [data as EmailSequence, ...current]);
+      setSelectedSeq(data as EmailSequence);
+      setOperationMessage(`Séquence « ${seq.titre} » dupliquée sous le nom « ${payload.titre} ». Les contacts inscrits et l’historique n’ont pas été copiés.`);
+    } catch (err) {
+      console.error(err);
+      setOperationMessage(`Erreur de duplication : ${err instanceof Error ? err.message : 'opération impossible'}`);
+    } finally {
+      setDuplicatingId(null);
+    }
   };
 
   const toggleActif = async (seq: EmailSequence) => {
@@ -216,12 +340,28 @@ export default function EmailSequences() {
     setSelectedContactIds(new Set());
   };
 
+  const selectSector = (sector: string) => {
+    setEnrollSector(sector);
+    setSelectedContactIds(new Set(enrollableContacts.filter(contact => contact.secteur_activite === sector).map(contact => contact.id)));
+  };
+
+  const selectLocation = (location: string) => {
+    setEnrollLocation(location);
+    setSelectedContactIds(new Set(enrollableContacts.filter(contact => matchesLocation(contact, location)).map(contact => contact.id)));
+  };
+
+  const selectAddedDate = (date: string) => {
+    setEnrollDate(date);
+    setSelectedContactIds(new Set(enrollableContacts.filter(contact => localDateKey(contact.created_at) === date).map(contact => contact.id)));
+  };
+
   const openEnrollModal = (seq: EmailSequence) => {
     setShowEnrollModal(seq);
     setSelectedContactIds(new Set());
     setEnrollSearch('');
     setEnrollSector('');
     setEnrollLocation('');
+    setEnrollDate(localDateKey(new Date()));
     setEnrollMode('individual');
   };
 
@@ -275,6 +415,16 @@ export default function EmailSequences() {
 
   const getTemplateName = (id: string) => templates.find(t => t.id === id)?.titre || 'Template inconnu';
 
+  const sequenceCategories = useMemo(() => Array.from(new Set([
+    'Jordan', 'Julien', 'Yoann',
+    ...sequences.map(sequence => sequence.categorie || ''),
+    ...templates.map(template => template.categorie || ''),
+  ].filter(Boolean))).sort((a, b) => a.localeCompare(b, 'fr')), [sequences, templates]);
+
+  const filteredSequences = useMemo(() => categoryFilter
+    ? sequences.filter(sequence => sequence.categorie === categoryFilter)
+    : sequences, [sequences, categoryFilter]);
+
   const seqEnrollments = selectedSeq ? enrollments.filter(e => e.sequence_id === selectedSeq.id) : [];
 
   if (loading) {
@@ -284,7 +434,7 @@ export default function EmailSequences() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Sequences email automatiques</h2>
           <p className="text-xs text-slate-500 mt-0.5">Programmez des chaines d'emails avec envoi humain et reecriture IA</p>
@@ -299,18 +449,28 @@ export default function EmailSequences() {
 
       {operationMessage && <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">{operationMessage}</div>}
 
+      <div className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+        <Filter className="h-3.5 w-3.5 text-blue-600" />
+        <span className="text-xs font-bold text-slate-600">Filtre</span>
+        <select value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setSelectedSeq(null); }} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none">
+          <option value="">Toutes les catégories ({sequences.length})</option>
+          {sequenceCategories.map(category => <option key={category} value={category}>{category} ({sequences.filter(sequence => sequence.categorie === category).length})</option>)}
+        </select>
+        {categoryFilter && <button onClick={() => setCategoryFilter('')} className="rounded p-1 text-slate-400 hover:bg-slate-100" title="Effacer le filtre"><X className="h-3.5 w-3.5" /></button>}
+      </div>
+
       {/* Sequences grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Sequences list */}
         <div className="space-y-3">
-          {sequences.length === 0 ? (
+          {filteredSequences.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
               <Mail className="w-10 h-10 text-slate-200 mx-auto mb-3" />
               <p className="text-slate-500 font-medium text-sm">Aucune sequence creee</p>
               <p className="text-xs text-slate-400 mt-1">Creez une sequence pour automatiser vos suivis par email</p>
             </div>
           ) : (
-            sequences.map(seq => {
+            filteredSequences.map(seq => {
               const isSelected = selectedSeq?.id === seq.id;
               const activeEnr = enrollments.filter(e => e.sequence_id === seq.id && e.statut === 'active').length;
               return (
@@ -323,6 +483,7 @@ export default function EmailSequences() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold text-sm text-slate-900 truncate">{seq.titre}</h3>
+                        {seq.categorie && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">{seq.categorie}</span>}
                         {!seq.actif && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded-full font-bold">PAUSE</span>}
                         {seq.rewrite_ia && <span title="Reecriture IA active"><Brain className="w-3 h-3 text-violet-500" /></span>}
                         {brand.code === 'epiderme_ai' && (
@@ -348,6 +509,13 @@ export default function EmailSequences() {
                     </div>
                     <div className="flex gap-1 flex-shrink-0">
                       <button onClick={e => { e.stopPropagation(); openEnrollModal(seq); }} className="p-1.5 text-emerald-500 hover:bg-emerald-50 rounded-lg transition-colors" title="Inscrire des contacts"><Plus className="w-3.5 h-3.5" /></button>
+                      {canAdd && <button
+                        onClick={e => { e.stopPropagation(); handleDuplicate(seq); }}
+                        disabled={duplicatingId !== null}
+                        className="p-1.5 text-slate-400 hover:text-violet-600 hover:bg-violet-50 rounded-lg transition-colors disabled:cursor-wait disabled:opacity-40"
+                        title="Dupliquer la séquence"
+                        aria-label={`Dupliquer la séquence ${seq.titre}`}
+                      ><Copy className={`w-3.5 h-3.5 ${duplicatingId === seq.id ? 'animate-pulse' : ''}`} /></button>}
                       {canModify && <button onClick={e => { e.stopPropagation(); toggleActif(seq); }} className={`p-1.5 rounded-lg transition-colors ${seq.actif ? 'text-amber-500 hover:bg-amber-50' : 'text-emerald-500 hover:bg-emerald-50'}`} title={seq.actif ? 'Pause' : 'Activer'}>
                         {seq.actif ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                       </button>}
@@ -380,7 +548,7 @@ export default function EmailSequences() {
         <div>
           {selectedSeq ? (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden sticky top-6">
-              <div className="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+              <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div>
                   <h3 className="font-bold text-sm text-slate-900">{selectedSeq.titre}</h3>
                   <p className="text-xs text-slate-400">{seqEnrollments.length} contact(s) inscrits</p>
@@ -399,7 +567,7 @@ export default function EmailSequences() {
                   seqEnrollments.map(enr => {
                     const c = enr.contacts;
                     return (
-                      <div key={enr.id} className="px-5 py-3 flex items-center justify-between">
+                      <div key={enr.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 ${enr.statut === 'active' ? 'bg-blue-600' : enr.statut === 'completed' ? 'bg-emerald-600' : 'bg-slate-400'}`}>
                             {c?.prenom?.[0]}{c?.nom?.[0]}
@@ -443,14 +611,14 @@ export default function EmailSequences() {
 
       {/* Create/Edit Sequence Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center rounded-t-2xl z-10">
+            <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
               <h2 className="text-lg font-bold text-slate-900">{editingSeq ? 'Modifier la sequence' : 'Nouvelle sequence email'}</h2>
               <button onClick={() => { setShowModal(false); resetForm(); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleSubmit} className="p-4 space-y-5 sm:p-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Nom de la sequence *</label>
                   <input required type="text" value={form.titre} onChange={e => setForm({ ...form, titre: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Ex: Sequence de bienvenue" />
@@ -459,6 +627,12 @@ export default function EmailSequences() {
                   <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Description</label>
                   <input type="text" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Description courte..." />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Catégorie de classement</label>
+                <input type="text" list="sequence-category-options" value={form.categorie} onChange={event => setForm({ ...form, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
+                <datalist id="sequence-category-options">{sequenceCategories.map(category => <option key={category} value={category} />)}</datalist>
+                <p className="mt-1 text-[11px] text-slate-400">Cette catégorie sert uniquement à organiser et filtrer les séquences.</p>
               </div>
 
               {brand.code === 'epiderme_ai' && (
@@ -485,7 +659,7 @@ export default function EmailSequences() {
               {/* Sending config */}
               <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
                 <p className="text-xs font-bold text-slate-600 uppercase tracking-wide mb-3">Algorithme d'envoi humain</p>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label className="block text-[10px] text-slate-500 font-semibold mb-1">Delai base (min)</label>
                     <input
@@ -533,7 +707,7 @@ export default function EmailSequences() {
 
               {/* Steps */}
               <div>
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide">Etapes de la sequence</label>
                   <button type="button" onClick={addStep} className="flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 transition-colors">
                     <Plus className="w-3 h-3" /> Ajouter une etape
@@ -545,7 +719,7 @@ export default function EmailSequences() {
                       <div className="flex flex-col items-center flex-shrink-0 pt-1">
                         <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">{idx + 1}</div>
                       </div>
-                      <div className="flex-1 grid grid-cols-3 gap-2">
+                      <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-3">
                         <div>
                           <label className="block text-[10px] text-slate-500 font-semibold mb-1">Delai (jours)</label>
                           <input
@@ -605,8 +779,8 @@ export default function EmailSequences() {
 
       {/* Enroll Contacts Modal - Advanced */}
       {showEnrollModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-hidden flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col">
             <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center flex-shrink-0">
               <div>
                 <h3 className="font-bold text-slate-900">Inscrire des contacts</h3>
@@ -624,7 +798,7 @@ export default function EmailSequences() {
               {/* Mode selection */}
               <div>
                 <label className="block text-xs font-bold text-slate-500 mb-2 uppercase tracking-wide">Mode de selection</label>
-                <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
+                <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl sm:grid-cols-4">
                   <button type="button" onClick={() => { setEnrollMode('individual'); setSelectedContactIds(new Set()); }} className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${enrollMode === 'individual' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
                     <Users className="w-3.5 h-3.5" /> Individuel
                   </button>
@@ -634,28 +808,61 @@ export default function EmailSequences() {
                   <button type="button" onClick={() => { setEnrollMode('location'); setSelectedContactIds(new Set()); }} className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${enrollMode === 'location' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
                     <MapPin className="w-3.5 h-3.5" /> Par lieu
                   </button>
+                  <button type="button" onClick={() => { setEnrollMode('date'); selectAddedDate(localDateKey(new Date())); }} className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${enrollMode === 'date' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
+                    <CalendarDays className="w-3.5 h-3.5" /> Par date d'ajout
+                  </button>
                 </div>
               </div>
 
               {/* Sector filter */}
               {enrollMode === 'sector' && (
-                <div>
-                  <label className="block text-[10px] text-slate-500 font-semibold mb-1">Secteur d'activite</label>
-                  <select value={enrollSector} onChange={e => { setEnrollSector(e.target.value); setSelectedContactIds(new Set()); }} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="">Choisir un secteur...</option>
-                    {sectors.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500"><span>Secteur d'activité</span><span>Contacts dans le CRM</span></div>
+                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                    {sectorStats.map(sector => (
+                      <button key={sector.label} type="button" onClick={() => selectSector(sector.label)} className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ${enrollSector === sector.label ? 'bg-blue-50 text-blue-800' : 'hover:bg-slate-50 text-slate-700'}`}>
+                        <span className="truncate text-xs font-semibold">{sector.label}</span>
+                        <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-slate-700 border border-slate-200">{sector.total}</span><span className="ml-2 text-[10px] text-slate-400">{sector.available} disponible(s)</span></span>
+                      </button>
+                    ))}
+                    {!sectorStats.length && <p className="px-3 py-5 text-center text-xs text-slate-400">Aucun secteur renseigné.</p>}
+                  </div>
                 </div>
               )}
 
               {/* Location filter */}
               {enrollMode === 'location' && (
-                <div>
-                  <label className="block text-[10px] text-slate-500 font-semibold mb-1">Pays / Localisation</label>
-                  <select value={enrollLocation} onChange={e => { setEnrollLocation(e.target.value); setSelectedContactIds(new Set()); }} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="">Choisir un lieu...</option>
-                    {locations.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500"><span>Pays ou ville</span><span>Contacts dans le CRM</span></div>
+                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                    {locationStats.map(location => (
+                      <button key={location.key} type="button" onClick={() => selectLocation(location.key)} className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ${enrollLocation === location.key ? 'bg-blue-50 text-blue-800' : 'hover:bg-slate-50 text-slate-700'}`}>
+                        <span className="truncate text-xs font-semibold">{location.label}</span>
+                        <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-slate-700 border border-slate-200">{location.total}</span><span className="ml-2 text-[10px] text-slate-400">{location.available} disponible(s)</span></span>
+                      </button>
+                    ))}
+                    {!locationStats.length && <p className="px-3 py-5 text-center text-xs text-slate-400">Aucun lieu renseigné.</p>}
+                  </div>
+                </div>
+              )}
+
+              {/* Added date filter */}
+              {enrollMode === 'date' && (
+                <div className="space-y-2">
+                  <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div><p className="text-xs font-semibold text-slate-700">Date d'ajout des contacts</p><p className="text-[10px] text-slate-400">Le jour est interprété selon votre calendrier local.</p></div>
+                    <input type="date" value={enrollDate} onChange={event => selectAddedDate(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+                  </div>
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100">
+                      {dateStats.slice(0, 30).map(item => (
+                        <button key={item.date} type="button" onClick={() => selectAddedDate(item.date)} className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ${enrollDate === item.date ? 'bg-blue-50 text-blue-800' : 'hover:bg-slate-50 text-slate-700'}`}>
+                          <span className="text-xs font-semibold capitalize">{formatCalendarDate(item.date)}</span>
+                          <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-slate-700 border border-slate-200">{item.total}</span><span className="ml-2 text-[10px] text-slate-400">{item.available} disponible(s)</span></span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -674,7 +881,7 @@ export default function EmailSequences() {
               {/* Select all / none */}
               <div className="flex items-center justify-between">
                 <p className="text-xs text-slate-500">
-                  <span className="font-bold text-slate-700">{selectedContactIds.size}</span> / {filteredEnrollContacts.length} selectionne(s)
+                  <span className="font-bold text-slate-700">{selectedContactIds.size}</span> sélectionné(s) · {filteredEnrollContacts.length} affiché(s)
                 </p>
                 <div className="flex gap-2">
                   <button type="button" onClick={selectAll} className="text-[10px] font-semibold text-blue-600 hover:text-blue-800 px-2 py-1 hover:bg-blue-50 rounded-lg transition-colors">Tout selectionner</button>

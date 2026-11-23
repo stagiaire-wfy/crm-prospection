@@ -1,8 +1,9 @@
 import { useState, useRef, useCallback } from 'react';
-import { Upload, X, Check, AlertTriangle, ChevronDown, ArrowRight, FileSpreadsheet, Loader2, GitMerge, RefreshCw, Ban } from 'lucide-react';
+import { Upload, Download, X, Check, AlertTriangle, ChevronDown, ArrowRight, FileSpreadsheet, Loader2, GitMerge, RefreshCw, Ban, PlusCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Contact } from '../types/database';
 import { usePermissions } from '../contexts/PermissionsContext';
+import { useBrand } from '../contexts/BrandContext';
 
 // CRM field definitions with aliases for auto-detection
 const CRM_FIELDS = [
@@ -24,14 +25,31 @@ const CRM_FIELDS = [
   { key: 'instagram', label: 'Instagram', aliases: ['instagram', 'insta'] },
   { key: 'facebook', label: 'Facebook', aliases: ['facebook', 'fb'] },
   { key: 'twitter', label: 'Twitter', aliases: ['twitter', 'x', 'tweet'] },
+  { key: 'tags', label: 'Tags', aliases: ['tags', 'tag', 'etiquettes', 'étiquettes', 'labels'] },
+  { key: 'interet', label: 'Intérêt', aliases: ['interet', 'intérêt', 'interesse', 'intéressé', 'interest'] },
   { key: '_ignore', label: '— Ignorer —', aliases: [] },
 ] as const;
+
+function downloadCsvTemplate(brandCode: string) {
+  const headers = CRM_FIELDS.filter(field => field.key !== '_ignore').map(field => field.label);
+  const content = `\uFEFF${headers.join(';')}\r\n`;
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `modele-import-contacts-${brandCode}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 type CrmFieldKey = typeof CRM_FIELDS[number]['key'];
 type Mapping = Record<string, CrmFieldKey>;
 
 type ImportRow = Record<string, string>;
-type PreparedContact = { index: number; rowNumber: number; payload: Record<string, any> };
+type CsvContactPayload = Record<string, string | string[]>;
+type PreparedContact = { index: number; rowNumber: number; payload: CsvContactPayload };
 type DuplicateCandidate = {
   incoming_index: number;
   contact_id: string;
@@ -44,7 +62,7 @@ type DuplicateIssue = {
   csvTarget?: PreparedContact;
   matchTypes: DuplicateCandidate['match_types'];
 };
-type DuplicateAction = 'merge' | 'replace' | 'skip';
+type DuplicateAction = 'merge' | 'replace' | 'skip' | 'keep_both';
 type ImportResult = {
   success: number;
   inserted: number;
@@ -55,36 +73,65 @@ type ImportResult = {
 };
 
 function parseCsv(text: string): { headers: string[]; rows: ImportRow[] } {
-  // Detect delimiter: semicolon or comma
-  const firstLine = text.split('\n')[0] || '';
-  const delimiter = firstLine.split(';').length > firstLine.split(',').length ? ';' : ',';
-
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) return { headers: [], rows: [] };
-
-  const parseRow = (line: string): string[] => {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
-        else { inQuotes = !inQuotes; }
-      } else if (ch === delimiter && !inQuotes) {
-        result.push(current.trim());
-        current = '';
-      } else {
-        current += ch;
-      }
+  const normalizedText = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  let firstRecord = '';
+  let quoted = false;
+  for (let i = 0; i < normalizedText.length; i++) {
+    const character = normalizedText[i];
+    if (character === '"') {
+      if (quoted && normalizedText[i + 1] === '"') i++;
+      else quoted = !quoted;
     }
-    result.push(current.trim());
-    return result;
-  };
+    if (character === '\n' && !quoted) break;
+    firstRecord += character;
+  }
 
-  const headers = parseRow(lines[0]).map(h => h.replace(/^\uFEFF/, '')); // strip BOM
-  const rows = lines.slice(1).map(line => {
-    const values = parseRow(line);
+  // Les exports Excel français utilisent souvent ";", Google Sheets ",",
+  // et certains outils un fichier TSV. Les séparateurs entre guillemets ne comptent pas.
+  const candidates = [',', ';', '\t'] as const;
+  const counts = Object.fromEntries(candidates.map(candidate => [candidate, 0])) as Record<(typeof candidates)[number], number>;
+  quoted = false;
+  for (let i = 0; i < firstRecord.length; i++) {
+    if (firstRecord[i] === '"') {
+      if (quoted && firstRecord[i + 1] === '"') i++;
+      else quoted = !quoted;
+    } else if (!quoted && candidates.includes(firstRecord[i] as (typeof candidates)[number])) {
+      counts[firstRecord[i] as (typeof candidates)[number]]++;
+    }
+  }
+  const delimiter = candidates.reduce((best, candidate) => counts[candidate] > counts[best] ? candidate : best, ',');
+
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = '';
+  quoted = false;
+  for (let i = 0; i < normalizedText.length; i++) {
+    const character = normalizedText[i];
+    if (character === '"') {
+      if (quoted && normalizedText[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === delimiter && !quoted) {
+      record.push(field.trim());
+      field = '';
+    } else if (character === '\n' && !quoted) {
+      record.push(field.trim());
+      if (record.some(value => value !== '')) records.push(record);
+      record = [];
+      field = '';
+    } else {
+      field += character;
+    }
+  }
+  record.push(field.trim());
+  if (record.some(value => value !== '')) records.push(record);
+  if (records.length < 2) return { headers: [], rows: [] };
+
+  const headers = records[0].map((header, index) => header || `Colonne ${index + 1}`);
+  const rows = records.slice(1).map(values => {
     const row: ImportRow = {};
     headers.forEach((h, i) => { row[h] = values[i] || ''; });
     return row;
@@ -129,9 +176,16 @@ function normalizePays(val: string): 'France' | 'Israël' {
   return 'France';
 }
 
+function normalizeInteret(val: string): '' | 'Intéressé' | 'Non intéressé' {
+  const value = val.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  if (value.includes('non interesse') || value === 'non' || value === 'no') return 'Non intéressé';
+  if (value.includes('interesse') || value === 'oui' || value === 'yes') return 'Intéressé';
+  return '';
+}
+
 const normalizeText = (value: unknown) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const normalizeDigits = (value: unknown) => String(value || '').replace(/[^0-9]/g, '');
-const normalizeWebsite = (value: unknown) => String(value || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[\/#?].*$/, '');
+const normalizeWebsite = (value: unknown) => String(value || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[/#?].*$/, '');
 
 function comparePreparedContacts(a: PreparedContact, b: PreparedContact): DuplicateCandidate['match_types'] {
   const matches: DuplicateCandidate['match_types'] = [];
@@ -160,6 +214,7 @@ type Step = 'drop' | 'mapping' | 'preview' | 'checking' | 'duplicates' | 'import
 
 export default function CsvImport({ onClose, onImported }: Props) {
   const { canModify } = usePermissions();
+  const { brand } = useBrand();
   const [step, setStep] = useState<Step>('drop');
   const [dragging, setDragging] = useState(false);
   const [headers, setHeaders] = useState<string[]>([]);
@@ -170,20 +225,31 @@ export default function CsvImport({ onClose, onImported }: Props) {
   const [duplicateIssues, setDuplicateIssues] = useState<DuplicateIssue[]>([]);
   const [decisions, setDecisions] = useState<Record<number, DuplicateAction>>({});
   const [selectedCandidates, setSelectedCandidates] = useState<Record<number, string>>({});
+  const [fileError, setFileError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const handleFile = useCallback((file: File) => {
-    if (!file.name.endsWith('.csv') && file.type !== 'text/csv') return;
-    const reader = new FileReader();
-    reader.onload = e => {
-      const text = e.target?.result as string;
+  const handleFile = useCallback(async (file: File) => {
+    setFileError('');
+    if (!file.name.toLowerCase().endsWith('.csv') && file.type !== 'text/csv' && file.type !== 'application/vnd.ms-excel') {
+      setFileError('Le fichier doit être au format CSV.');
+      return;
+    }
+    try {
+      const buffer = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8').decode(buffer);
+      if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buffer);
       const { headers: h, rows: r } = parseCsv(text);
+      if (!h.length || !r.length) {
+        setFileError('Aucun contact lisible. Vérifiez que la première ligne contient les noms des colonnes.');
+        return;
+      }
       setHeaders(h);
       setRows(r);
       setMapping(autoDetectMapping(h));
       setStep('mapping');
-    };
-    reader.readAsText(file, 'UTF-8');
+    } catch {
+      setFileError('Impossible de lire ce fichier. Exportez-le à nouveau au format CSV puis réessayez.');
+    }
   }, []);
 
   const onDrop = (e: React.DragEvent) => {
@@ -196,12 +262,13 @@ export default function CsvImport({ onClose, onImported }: Props) {
   const prepareImport = () => {
     const errors: { row: number; msg: string }[] = [];
     const contacts = rows.map((row, i): PreparedContact | null => {
-      const obj: Record<string, any> = {
+      const obj: CsvContactPayload = {
         prenom: '', nom: '', email: '', telephone: '', entreprise: '',
         adresse: '', ville: '', code_postal: '', tags: [],
         statut: 'Nouveau', pays: 'France', secteur_activite: '',
         instagram: '', facebook: '', linkedin: '', twitter: '',
         siren_siret: '', notes_entreprise: '', site_web: '',
+        interet: '', brand_id: brand.id,
       };
 
       for (const [header, fieldKey] of Object.entries(mapping)) {
@@ -209,11 +276,17 @@ export default function CsvImport({ onClose, onImported }: Props) {
         const val = (row[header] || '').trim();
         if (fieldKey === 'statut') obj.statut = normalizeStatut(val);
         else if (fieldKey === 'pays') obj.pays = normalizePays(val);
+        else if (fieldKey === 'interet') obj.interet = normalizeInteret(val);
+        else if (fieldKey === 'tags') obj.tags = val.split(/[|,;]/).map(tag => tag.trim()).filter(Boolean);
         else obj[fieldKey] = val;
       }
 
-      if (!obj.nom && !obj.prenom && !obj.email && !obj.telephone) {
+      if (!obj.entreprise && !obj.nom && !obj.prenom && !obj.email && !obj.telephone && !obj.site_web && !obj.siren_siret) {
         errors.push({ row: i + 2, msg: 'Ligne vide ou sans données identifiables' });
+        return null;
+      }
+      if (brand.code === 'webfityou' && obj.pays === 'Israël') {
+        errors.push({ row: i + 2, msg: 'Un contact israélien doit être importé depuis l’espace Epiderme AI' });
         return null;
       }
       return { index: i, rowNumber: i + 2, payload: obj };
@@ -234,13 +307,20 @@ export default function CsvImport({ onClose, onImported }: Props) {
     let replaced = 0;
     let skipped = 0;
     const BATCH = 50;
-    const duplicateIndexes = new Set(issues.map(issue => issue.incoming.index));
+    const duplicateIndexes = new Set(
+      issues
+        .filter(issue => selectedDecisions[issue.incoming.index] !== 'keep_both')
+        .map(issue => issue.incoming.index),
+    );
     const workingContacts = contacts.map(contact => ({ ...contact, payload: { ...contact.payload } }));
     const mappedFieldKeys = [...new Set(Object.values(mapping).filter(value => value !== '_ignore'))];
 
     for (const issue of issues) {
       const action = selectedDecisions[issue.incoming.index];
       if (action === 'skip') { skipped++; continue; }
+      // L'utilisateur confirme qu'il s'agit de deux contacts distincts : la
+      // ligne reste dans la liste d'insertion et aucune fiche existante ne bouge.
+      if (action === 'keep_both') continue;
       if (issue.csvTarget) {
         const target = workingContacts.find(contact => contact.index === issue.csvTarget?.index);
         if (!target || (action !== 'merge' && action !== 'replace')) {
@@ -281,7 +361,12 @@ export default function CsvImport({ onClose, onImported }: Props) {
       const batch = toInsert.slice(i, i + BATCH);
       const { error, data } = await supabase.from('contacts').insert(batch.map(contact => contact.payload)).select('id');
       if (error) {
-        batch.forEach(contact => errors.push({ row: contact.rowNumber, msg: error.message }));
+        // Une ligne incorrecte ne doit pas bloquer les autres contacts du lot.
+        for (const contact of batch) {
+          const singleResult = await supabase.from('contacts').insert(contact.payload).select('id').single();
+          if (singleResult.error) errors.push({ row: contact.rowNumber, msg: singleResult.error.message });
+          else inserted++;
+        }
       } else {
         inserted += data?.length || 0;
       }
@@ -296,16 +381,24 @@ export default function CsvImport({ onClose, onImported }: Props) {
   const analyzeAndImport = async () => {
     const prepared = prepareImport();
     setPreparedContacts(prepared.contacts);
-    setStep('checking');
-    const payload = prepared.contacts.map(contact => ({ index: contact.index, ...contact.payload }));
-    const { data, error } = await supabase.rpc('find_csv_contact_duplicates', { p_rows: payload });
-    if (error) {
-      setResult({ success: 0, inserted: 0, merged: 0, replaced: 0, skipped: 0, errors: [{ row: 1, msg: error.message }] });
+    if (!prepared.contacts.length) {
+      setResult({ success: 0, inserted: 0, merged: 0, replaced: 0, skipped: 0, errors: prepared.errors.length ? prepared.errors : [{ row: 1, msg: 'Aucun contact valide à importer' }] });
       setStep('done');
       return;
     }
-
-    const candidates = (data || []) as DuplicateCandidate[];
+    setStep('checking');
+    const candidates: DuplicateCandidate[] = [];
+    const DUPLICATE_BATCH = 250;
+    for (let i = 0; i < prepared.contacts.length; i += DUPLICATE_BATCH) {
+      const payload = prepared.contacts.slice(i, i + DUPLICATE_BATCH).map(contact => ({ index: contact.index, ...contact.payload }));
+      const { data, error } = await supabase.rpc('find_csv_contact_duplicates', { p_rows: payload });
+      if (error) {
+        setResult({ success: 0, inserted: 0, merged: 0, replaced: 0, skipped: 0, errors: [{ row: 1, msg: `Analyse des doublons impossible : ${error.message}` }] });
+        setStep('done');
+        return;
+      }
+      candidates.push(...((data || []) as DuplicateCandidate[]));
+    }
     const grouped = new Map<number, DuplicateCandidate[]>();
     for (const candidate of candidates) grouped.set(candidate.incoming_index, [...(grouped.get(candidate.incoming_index) || []), candidate]);
     const databaseIssues: DuplicateIssue[] = prepared.contacts
@@ -349,8 +442,8 @@ export default function CsvImport({ onClose, onImported }: Props) {
     await executeImport(preparedContacts, result.errors, duplicateIssues, decisions);
   };
 
-  const mappedFields = new Set(Object.values(mapping).filter(v => v !== '_ignore'));
-  const hasNom = mappedFields.has('nom') || mappedFields.has('prenom');
+  const identifierFields = new Set<CrmFieldKey>(['entreprise', 'nom', 'prenom', 'email', 'telephone', 'site_web', 'siren_siret']);
+  const hasIdentifier = Object.values(mapping).some(field => identifierFields.has(field));
   const allDuplicatesResolved = duplicateIssues.every(issue => Boolean(decisions[issue.incoming.index]));
   const hasDatabaseDuplicates = duplicateIssues.some(issue => !issue.csvTarget);
   const criterionLabels: Record<DuplicateCandidate['match_types'][number], string> = {
@@ -358,11 +451,11 @@ export default function CsvImport({ onClose, onImported }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
 
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
+        <div className="px-4 py-4 sm:px-6 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center">
               <FileSpreadsheet className="w-5 h-5 text-white" />
@@ -387,7 +480,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
         {/* Steps indicator */}
         {(step === 'mapping' || step === 'preview' || step === 'duplicates') && (
-          <div className="px-6 py-3 border-b border-slate-100 flex items-center gap-2 text-xs flex-shrink-0">
+          <div className="overflow-x-auto px-4 py-3 sm:px-6 border-b border-slate-100 flex items-center gap-2 text-xs flex-shrink-0">
             {[['mapping', '1. Correspondance'], ['preview', '2. Aperçu'], ['duplicates', '3. Doublons']].map(([s, label], i) => (
               <div key={s} className="flex items-center gap-2">
                 {i > 0 && <ArrowRight className="w-3 h-3 text-slate-300" />}
@@ -402,6 +495,14 @@ export default function CsvImport({ onClose, onImported }: Props) {
           {/* ── STEP: DROP ── */}
           {step === 'drop' && (
             <div className="p-8">
+              <button
+                type="button"
+                onClick={() => downloadCsvTemplate(brand.code)}
+                className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-700 transition-colors hover:bg-blue-100"
+              >
+                <Download className="h-4 w-4" />
+                Télécharger le modèle CSV avec toutes les colonnes
+              </button>
               <div
                 onDragOver={e => { e.preventDefault(); setDragging(true); }}
                 onDragLeave={() => setDragging(false)}
@@ -426,15 +527,22 @@ export default function CsvImport({ onClose, onImported }: Props) {
                     <span key={f.key} className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs text-slate-600">{f.label}</span>
                   ))}
                 </div>
-                <p className="text-xs text-slate-400 mt-2">Séparateur virgule ou point-virgule, encodage UTF-8. La première ligne doit contenir les en-têtes.</p>
+                <p className="text-xs text-slate-400 mt-2">Virgule, point-virgule ou tabulation. Les exports UTF-8 et Excel/Windows sont acceptés. La première ligne doit contenir les en-têtes.</p>
+                <p className="mt-1 text-xs text-slate-400">Dans le modèle : utilisez France ou Israël pour le pays et séparez plusieurs tags par une virgule ou une barre verticale.</p>
               </div>
+              {fileError && (
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  {fileError}
+                </div>
+              )}
             </div>
           )}
 
           {/* ── STEP: MAPPING ── */}
           {step === 'mapping' && (
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 space-y-4 sm:p-6">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {headers.map(header => {
                   const sample = rows.slice(0, 3).map(r => r[header]).filter(Boolean).join(', ');
                   const isIgnored = mapping[header] === '_ignore';
@@ -466,10 +574,10 @@ export default function CsvImport({ onClose, onImported }: Props) {
                 })}
               </div>
 
-              {!hasNom && (
+              {!hasIdentifier && (
                 <div className="flex items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-700">
                   <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                  Mappez au moins une colonne "Prénom" ou "Nom" pour identifier les contacts.
+                  Mappez au moins une colonne permettant d’identifier le contact : Entreprise, Nom, Email, Téléphone, Site web ou SIREN/SIRET.
                 </div>
               )}
 
@@ -477,7 +585,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                 <button onClick={() => setStep('drop')} className="px-4 py-2.5 border border-slate-200 text-slate-600 rounded-xl text-sm font-medium hover:bg-slate-50">Retour</button>
                 <button
                   onClick={() => setStep('preview')}
-                  disabled={!hasNom}
+                  disabled={!hasIdentifier}
                   className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Aperçu ({rows.length} contacts)
@@ -488,7 +596,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
           {/* ── STEP: PREVIEW ── */}
           {step === 'preview' && (
-            <div className="p-6 space-y-4">
+            <div className="p-4 space-y-4 sm:p-6">
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="min-w-full text-xs">
                   <thead className="bg-slate-50">
@@ -541,7 +649,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
           {/* ── STEP: DUPLICATE REVIEW ── */}
           {step === 'duplicates' && (
-            <div className="p-6 space-y-5">
+            <div className="p-4 space-y-5 sm:p-6">
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
@@ -556,6 +664,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                 <span className="self-center text-xs font-semibold text-slate-500">Appliquer à tous :</span>
                 <button onClick={() => applyDecisionToAll('merge')} disabled={!canModify && hasDatabaseDuplicates} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">Fusionner</button>
                 <button onClick={() => applyDecisionToAll('replace')} disabled={!canModify && hasDatabaseDuplicates} className="rounded-lg border border-orange-200 px-3 py-1.5 text-xs font-bold text-orange-700 disabled:cursor-not-allowed disabled:opacity-40">Remplacer</button>
+                <button onClick={() => applyDecisionToAll('keep_both')} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-700">Ajouter distinctement</button>
                 <button onClick={() => applyDecisionToAll('skip')} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600">Ne pas ajouter</button>
               </div>
 
@@ -601,7 +710,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                           <p><strong>Notes :</strong> {existing?.notes_entreprise || '—'}</p>
                         </div>
                       </div>
-                      <div className="grid gap-2 border-t border-slate-100 p-4 sm:grid-cols-3">
+                      <div className="grid gap-2 border-t border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-4">
                         <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'merge' }))} disabled={!canModify && !issue.csvTarget}
                           className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${decisions[issue.incoming.index] === 'merge' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'}`}>
                           <GitMerge className="h-4 w-4" />Fusionner les éléments manquants
@@ -609,6 +718,10 @@ export default function CsvImport({ onClose, onImported }: Props) {
                         <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'replace' }))} disabled={!canModify && !issue.csvTarget}
                           className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${decisions[issue.incoming.index] === 'replace' ? 'border-orange-600 bg-orange-600 text-white' : 'border-orange-200 text-orange-700 hover:bg-orange-50'}`}>
                           <RefreshCw className="h-4 w-4" />Remplacer par le CSV
+                        </button>
+                        <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'keep_both' }))}
+                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${decisions[issue.incoming.index] === 'keep_both' ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-200 text-blue-700 hover:bg-blue-50'}`}>
+                          <PlusCircle className="h-4 w-4" />Ajouter comme contact distinct
                         </button>
                         <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'skip' }))}
                           className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${decisions[issue.incoming.index] === 'skip' ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>

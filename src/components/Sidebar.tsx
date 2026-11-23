@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users, MessageSquare, CheckSquare, Settings, FileText, Phone, LogOut, Calendar, BarChart2, Clock, PhoneCall, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, Users, MessageSquare, CheckSquare, Settings, FileText, Phone, LogOut, Calendar, BarChart2, Clock, PhoneCall, ShieldCheck, MapPinned } from 'lucide-react';
 import { useState } from 'react';
 import ScriptModal from './ScriptModal';
 import { supabase } from '../lib/supabase';
@@ -16,6 +16,7 @@ type MenuItem = {
 const menuItems: MenuItem[] = [
   { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, group: 'principal' },
   { id: 'contacts', label: 'Contacts', icon: Users, group: 'principal' },
+  { id: 'suivi', label: 'Suivi des tirages', icon: MapPinned, group: 'principal' },
   { id: 'interactions', label: 'Interactions', icon: MessageSquare, group: 'principal' },
   { id: 'taches', label: 'Tâches', icon: CheckSquare, group: 'principal' },
   { id: 'agenda', label: 'Agenda', icon: Calendar, group: 'principal' },
@@ -36,9 +37,11 @@ type SidebarProps = {
   currentPage: string;
   onNavigate: (page: string) => void;
   profile: Profile | null;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 };
 
-export default function Sidebar({ currentPage, onNavigate, profile }: SidebarProps) {
+export default function Sidebar({ currentPage, onNavigate, profile, mobileOpen = false, onMobileClose }: SidebarProps) {
   const [showScriptModal, setShowScriptModal] = useState(false);
   const [brandError, setBrandError] = useState('');
   const { brand, brands, switching, switchBrand } = useBrand();
@@ -56,9 +59,15 @@ export default function Sidebar({ currentPage, onNavigate, profile }: SidebarPro
     }
   };
 
+  const navigate = (page: string) => {
+    onNavigate(page);
+    onMobileClose?.();
+  };
+
   return (
     <>
-      <div className="w-64 bg-slate-950 text-white h-screen fixed left-0 top-0 flex flex-col shadow-xl">
+      {mobileOpen && <button type="button" aria-label="Fermer le menu" onClick={onMobileClose} className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-sm lg:hidden" />}
+      <aside className={`fixed left-0 top-0 z-50 flex h-[100dvh] w-64 flex-col bg-slate-950 text-white shadow-xl transition-transform duration-200 lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         {/* Logo */}
         <div className="px-5 py-5 border-b border-slate-800">
           <div className="flex items-center gap-3">
@@ -93,7 +102,7 @@ export default function Sidebar({ currentPage, onNavigate, profile }: SidebarPro
             <div>
               <p className="px-3 mb-1.5 text-[10px] font-bold text-violet-400 uppercase tracking-widest">Management</p>
               <button
-                onClick={() => onNavigate('administration')}
+                onClick={() => navigate('administration')}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-sm font-semibold ${
                   currentPage === 'administration'
                     ? 'bg-violet-600 text-white shadow-md shadow-violet-900/50'
@@ -117,7 +126,7 @@ export default function Sidebar({ currentPage, onNavigate, profile }: SidebarPro
                     return (
                       <li key={item.id}>
                         <button
-                          onClick={() => onNavigate(item.id)}
+                          onClick={() => navigate(item.id)}
                           className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-sm font-medium ${
                             isActive
                               ? 'bg-blue-600 text-white shadow-md shadow-blue-900/50'
@@ -161,7 +170,7 @@ export default function Sidebar({ currentPage, onNavigate, profile }: SidebarPro
           </button>
           <p className="text-[10px] text-slate-600 px-3">v1.1.0</p>
         </div>
-      </div>
+      </aside>
 
       <ScriptModal isOpen={showScriptModal} onClose={() => setShowScriptModal(false)} />
     </>

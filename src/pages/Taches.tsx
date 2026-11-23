@@ -207,7 +207,7 @@ export default function Taches({ timezone: requestedTimezone }: { timezone?: str
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Tâches & Relances</h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -219,7 +219,7 @@ export default function Taches({ timezone: requestedTimezone }: { timezone?: str
             )}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex">
           <button
             onClick={() => setShowRelanceModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 bg-amber-500 text-white rounded-xl hover:bg-amber-600 transition-colors text-sm font-semibold shadow-sm"
@@ -238,7 +238,7 @@ export default function Taches({ timezone: requestedTimezone }: { timezone?: str
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit">
+      <div className="flex w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 sm:w-fit">
         <button
           onClick={() => setActiveTab('taches')}
           className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${activeTab === 'taches' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
@@ -261,7 +261,7 @@ export default function Taches({ timezone: requestedTimezone }: { timezone?: str
       {activeTab === 'taches' && (
         <>
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-            <div className="flex gap-2">
+            <div className="flex gap-2 overflow-x-auto pb-1">
               {[['', `Tout (${taches.length})`], ['En attente', `En attente (${tachesEnAttente})`], ['Terminé', `Terminé (${tachesTerminees})`]].map(([val, label]) => (
                 <button key={val} onClick={() => setFilterStatut(val)}
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${filterStatut === val ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
@@ -419,13 +419,13 @@ export default function Taches({ timezone: requestedTimezone }: { timezone?: str
 
       {/* ── TACHE MODAL ── */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center rounded-t-2xl">
+            <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl">
               <h2 className="text-xl font-bold text-slate-900">{editingTache ? 'Modifier la tâche' : 'Nouvelle tâche'}</h2>
               <button onClick={() => { setShowModal(false); resetForm(); }} className="p-2 hover:bg-slate-100 rounded-xl"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleSubmit} className="p-4 space-y-4 sm:p-6">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wide">Titre *</label>
                 <input required type="text" value={formData.titre} onChange={e => setFormData({ ...formData, titre: e.target.value })} placeholder="Ex: Relancer le client..." className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
@@ -466,16 +466,16 @@ export default function Taches({ timezone: requestedTimezone }: { timezone?: str
 
       {/* ── RELANCE MODAL ── */}
       {showRelanceModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full">
-            <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center">
+            <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-100 flex justify-between items-center">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">Nouvelle séquence de relance</h2>
                 <p className="text-sm text-slate-500 mt-0.5">J+2, J+5, J+7, J+15, J+30</p>
               </div>
               <button onClick={() => setShowRelanceModal(false)} className="p-2 hover:bg-slate-100 rounded-xl"><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-6 space-y-5">
+            <div className="p-4 space-y-5 sm:p-6">
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-2 uppercase tracking-wide">Contact *</label>
                 <select value={relanceContactId} onChange={e => setRelanceContactId(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 outline-none bg-white">

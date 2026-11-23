@@ -208,12 +208,12 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900">Pointage</h1>
+        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Pointage</h1>
         <p className="text-slate-500 mt-1">Suivi du temps de travail et de la prospection commerciale · {timezone}</p>
       </div>
 
       {/* Type selector + Timer card */}
-      <div className={`rounded-2xl border-2 p-8 text-center transition-all duration-300 ${
+      <div className={`rounded-2xl border-2 p-4 text-center transition-all duration-300 sm:p-8 ${
         activeSession
           ? isProspection
             ? 'border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50 shadow-lg shadow-emerald-100'
@@ -223,7 +223,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
 
         {/* Type toggle (only when no active session) */}
         {!activeSession && (
-          <div className="flex items-center justify-center gap-2 mb-6">
+          <div className="flex flex-col items-stretch justify-center gap-2 mb-6 sm:flex-row sm:items-center">
             <span className="text-sm font-medium text-slate-500 mr-2">Type de session :</span>
             <button
               onClick={() => setSelectedType('travail')}
@@ -269,7 +269,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
           </div>
         )}
 
-        <div className={`text-6xl font-bold tracking-tight mb-2 transition-all ${
+        <div className={`text-4xl font-bold tracking-tight mb-2 transition-all sm:text-6xl ${
           activeSession
             ? isProspection ? 'text-emerald-700' : 'text-blue-700'
             : 'text-slate-300'
@@ -311,7 +311,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
       {/* Stats aujourd'hui */}
       <div>
         <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">Aujourd'hui</h2>
-        <div className="grid grid-cols-3 gap-4 mb-4">
+        <div className="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-3 sm:gap-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-slate-100 rounded-lg flex items-center justify-center">
@@ -384,7 +384,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
       {/* Stats semaine */}
       <div>
         <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">Cette semaine</h2>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-slate-100 rounded-lg flex items-center justify-center">
@@ -419,7 +419,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
 
       {/* Sessions list */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Clock className="w-5 h-5 text-slate-600" />
             <h2 className="font-semibold text-slate-900">Historique des sessions</h2>
@@ -450,9 +450,9 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
                   {/* Day header */}
                   <button
                     onClick={() => toggleDate(date)}
-                    className="w-full px-6 py-3 bg-slate-50 hover:bg-slate-100 transition-colors flex items-center justify-between"
+                    className="flex w-full flex-col items-start gap-2 bg-slate-50 px-4 py-3 transition-colors hover:bg-slate-100 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                       <span className="text-sm font-semibold text-slate-700 capitalize">{fmtDate(date + 'T12:00:00Z', timezone)}</span>
                       {isExpanded
                         ? <ChevronUp className="w-4 h-4 text-slate-400" />
@@ -483,7 +483,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
                     return (
                       <div
                         key={session.id}
-                        className={`px-6 py-4 flex items-start gap-4 hover:bg-slate-50 transition-colors border-t border-slate-50 ${
+                        className={`px-4 py-4 sm:px-6 flex items-start gap-3 sm:gap-4 hover:bg-slate-50 transition-colors border-t border-slate-50 ${
                           isActive ? (isProsp ? 'bg-emerald-50/40' : 'bg-blue-50/40') : ''
                         }`}
                       >

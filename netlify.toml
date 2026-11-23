@@ -3,6 +3,12 @@
   publish = "dist"
 
 [[redirects]]
+  from = "/geodata/france-regions.geojson"
+  to = "https://contours-administratifs.s3.rbx.io.cloud.ovh.net/latest/geojson/regions-1000m.geojson"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

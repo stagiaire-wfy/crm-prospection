@@ -255,18 +255,18 @@ export default function Rapport() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Rapport & KPI</h1>
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Rapport & KPI</h1>
           <p className="text-slate-500 mt-1 text-sm">
             {fmtDate(start)} — {fmtDate(end)}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <div className="flex overflow-x-auto bg-white border border-slate-200 rounded-xl shadow-sm">
             {(Object.keys(PERIOD_LABELS) as Period[]).map(p => (
               <button
                 key={p}
                 onClick={() => setPeriod(p)}
-                className={`px-4 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex-1 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors sm:px-4 ${
                   period === p
                     ? 'bg-blue-600 text-white'
                     : 'text-slate-600 hover:bg-slate-50'
@@ -278,7 +278,7 @@ export default function Rapport() {
           </div>
           <button
             onClick={exportCSV}
-            className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors shadow-sm"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors shadow-sm"
           >
             <Download className="w-4 h-4" />
             Export CSV
@@ -293,7 +293,7 @@ export default function Rapport() {
       ) : (
         <>
           {/* Top KPI cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4 lg:gap-4">
             <KpiCard icon={Activity} color="blue" label="Total interactions" value={kpi.totalInteractions} sub={`+${kpi.nouveauxContacts} nouveaux contacts`} />
             <KpiCard icon={TrendingUp} color="green" label="Taux de réponse" value={`${kpi.tauxReponse}%`} sub={`${kpi.repondus + kpi.interesses} réponses reçues`} />
             <KpiCard icon={Award} color="amber" label="Taux d'intérêt" value={`${kpi.tauxInteret}%`} sub={`${kpi.interesses} prospects intéressés`} />
@@ -301,8 +301,8 @@ export default function Rapport() {
           </div>
 
           {/* Bar chart */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-            <div className="flex items-center justify-between mb-6">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+            <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
                 <BarChart2 className="w-5 h-5 text-blue-600" />
                 <h2 className="text-lg font-semibold text-slate-900">Activité par période</h2>

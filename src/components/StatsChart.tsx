@@ -280,7 +280,7 @@ export default function StatsChart({ interactions, selectedDate, filterPeriod }:
 
       {expanded && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setExpanded(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl p-6 w-[90vw] max-w-4xl" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[92vh] w-[94vw] max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:w-[90vw] sm:p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-xl font-bold text-gray-800">Evolution des canaux de communication</h2>
@@ -322,7 +322,7 @@ export default function StatsChart({ interactions, selectedDate, filterPeriod }:
               </div>
             )}
 
-            <div className="mt-4 pt-4 border-t border-gray-100 grid grid-cols-3 md:grid-cols-6 gap-3">
+            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-gray-100 pt-4 sm:grid-cols-3 md:grid-cols-6">
               {ALL_CHANNELS.filter((c) => activeChannels.has(c)).map((channel) => {
                 const total = data.reduce((sum, p) => sum + (p.counts[channel] || 0), 0);
                 return (

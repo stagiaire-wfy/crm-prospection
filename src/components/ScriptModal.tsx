@@ -38,9 +38,9 @@ export default function ScriptModal({ isOpen, onClose }: ScriptModalProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black bg-opacity-50 p-0 sm:items-center sm:p-4">
       <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        <div className="bg-gradient-to-r from-green-600 to-emerald-600 px-6 py-4 flex justify-between items-center text-white">
+        <div className="bg-gradient-to-r from-green-600 to-emerald-600 px-4 py-4 sm:px-6 flex justify-between items-center text-white">
           <div className="flex items-center gap-3">
             <Phone className="w-6 h-6" />
             <div>
@@ -56,14 +56,14 @@ export default function ScriptModal({ isOpen, onClose }: ScriptModalProps) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <div className="text-slate-500">Chargement du script...</div>
             </div>
           ) : script ? (
             <div className="prose max-w-none">
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-6">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 sm:p-6">
                 <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-800">
                   {script.contenu}
                 </pre>
@@ -80,7 +80,7 @@ export default function ScriptModal({ isOpen, onClose }: ScriptModalProps) {
           )}
         </div>
 
-        <div className="border-t border-slate-200 px-6 py-4 bg-slate-50">
+        <div className="border-t border-slate-200 px-4 py-4 sm:px-6 bg-slate-50">
           <div className="flex justify-between items-center">
             <p className="text-sm text-slate-600">
               Conseil : Gardez ce script ouvert pendant vos appels

@@ -123,6 +123,10 @@ type SequenceAttempt = {
   sender_code: string | null;
   from_email: string | null;
   subject: string | null;
+  original_subject: string | null;
+  ai_rewritten: boolean;
+  ai_model: string | null;
+  ai_warning: string | null;
   error: string | null;
   started_at: string;
   finished_at: string | null;
@@ -173,7 +177,11 @@ const agentActionLabel = (action: string) => AGENT_ACTION_LABELS[action]
 
 export default function Administration({ onOpenContact }: { onOpenContact: (id: string) => void }) {
   const { brand } = useBrand();
-  const [tab, setTab] = useState<AdminTab>('equipe');
+  const [tab, setTab] = useState<AdminTab>(() => {
+    const requested = sessionStorage.getItem('crm_admin_tab');
+    sessionStorage.removeItem('crm_admin_tab');
+    return requested === 'sequences' ? 'sequences' : 'equipe';
+  });
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -199,6 +207,7 @@ export default function Administration({ onOpenContact }: { onOpenContact: (id: 
   const [integrationName, setIntegrationName] = useState('OpenClaw CRM');
   const [integrationUserId, setIntegrationUserId] = useState('');
   const [generatedToken, setGeneratedToken] = useState('');
+  const [credentialTab, setCredentialTab] = useState<'key' | 'openclaw'>('key');
   const [integrationGuideCopied, setIntegrationGuideCopied] = useState(false);
   const [integrationLoading, setIntegrationLoading] = useState(false);
   const [sequenceRuns, setSequenceRuns] = useState<SequenceRun[]>([]);
@@ -258,7 +267,7 @@ export default function Administration({ onOpenContact }: { onOpenContact: (id: 
         .select('id, sequence_id, etape_courante, statut, execution_status, prochaine_execution, derniere_execution, last_attempt_at, last_error, sent_count, error_count, contacts(id, prenom, nom, entreprise, email), email_sequences(id, titre, etapes)')
         .order('updated_at', { ascending: false }).limit(250),
       supabase.from('email_sequence_attempts')
-        .select('id, contact_id, step_index, status, provider, provider_message_id, recipient_email, sender_code, from_email, subject, error, started_at, finished_at, contacts(id, entreprise, prenom, nom), email_sequences(id, titre)')
+        .select('id, contact_id, step_index, status, provider, provider_message_id, recipient_email, sender_code, from_email, subject, original_subject, ai_rewritten, ai_model, ai_warning, error, started_at, finished_at, contacts(id, entreprise, prenom, nom), email_sequences(id, titre)')
         .order('started_at', { ascending: false }).limit(500),
     ]);
     if (runsRes.error || definitionsRes.error || enrollmentsRes.error || attemptsRes.error) {
@@ -489,6 +498,7 @@ export default function Administration({ onOpenContact }: { onOpenContact: (id: 
         ],
       });
       setGeneratedToken(client.token);
+      setCredentialTab('openclaw');
       setMessage('Clé OpenClaw créée. Copiez-la maintenant : elle ne sera plus affichée.');
       await loadIntegrations();
     } catch (error) {
@@ -782,7 +792,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Administration · {brand.name}</h1>
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Administration · {brand.name}</h1>
         <p className="mt-1 text-sm text-slate-500">Créez les accès, distribuez les prospects et suivez uniquement l'activité de cet espace.</p>
       </div>
 
@@ -795,7 +805,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
 
       {message && <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">{message}</div>}
 
-      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+      <div className="flex flex-nowrap gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
         {([
           ['equipe', 'Utilisateurs', Users],
           ['affectations', 'Affectations', Target],
@@ -805,7 +815,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
           ['integrations', 'Intégrations & agents', Plug],
         ] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)} disabled={!multiUserEnabled && id !== 'equipe'}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${tab === id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
+            className={`flex flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${tab === id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
             <Icon className="h-4 w-4" />{label}
           </button>
         ))}
@@ -1231,7 +1241,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                   return <div key={attempt.id} className="flex flex-wrap items-start gap-4 px-5 py-3 text-xs">
                     <span className={`mt-1 h-2.5 w-2.5 rounded-full ${attempt.status === 'sent' ? 'bg-emerald-500' : attempt.status === 'error' ? 'bg-red-500' : 'animate-pulse bg-blue-500'}`} />
                     <div className="min-w-[190px]"><button type="button" onClick={() => attempt.contacts?.id && onOpenContact(attempt.contacts.id)} className="font-semibold text-blue-700 hover:underline">{contactName}</button><p className="text-slate-400">{attempt.recipient_email || 'Email inconnu'}</p></div>
-                    <div className="min-w-[260px] flex-1"><p className="font-semibold text-slate-700">{attempt.subject || `Étape ${attempt.step_index + 1}`}</p><p className="text-slate-400">{attempt.email_sequences?.titre || 'Séquence supprimée'} · Étape {attempt.step_index + 1}</p>{attempt.error && <p className="mt-1 whitespace-pre-wrap font-medium text-red-600">{attempt.error}</p>}</div>
+                    <div className="min-w-[260px] flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-slate-700">{attempt.subject || `Étape ${attempt.step_index + 1}`}</p>{attempt.ai_rewritten && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[9px] font-bold text-violet-700">RÉÉCRIT PAR IA · {attempt.ai_model || 'modèle inconnu'}</span>}{attempt.ai_warning && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">ORIGINAL ENVOYÉ · IA INDISPONIBLE</span>}</div>{attempt.ai_rewritten && attempt.original_subject && attempt.original_subject !== attempt.subject && <p className="text-[10px] text-slate-400">Objet initial : {attempt.original_subject}</p>}<p className="text-slate-400">{attempt.email_sequences?.titre || 'Séquence supprimée'} · Étape {attempt.step_index + 1}</p>{attempt.ai_warning && <p className="mt-1 whitespace-pre-wrap font-medium text-amber-700">{attempt.ai_warning}</p>}{attempt.error && <p className="mt-1 whitespace-pre-wrap font-medium text-red-600">{attempt.error}</p>}</div>
                     <div className="min-w-[180px]"><p className="font-semibold text-slate-700">{attempt.sender_code === 'epiderm_il' ? 'Epiderm AI · Israël' : attempt.sender_code === 'epiderme_fr' ? 'Epiderme AI · France' : (attempt.provider || 'En cours').toUpperCase()}</p><p className="text-slate-500">{attempt.from_email || 'Expéditeur en attente'}</p><p className="max-w-[180px] truncate text-[10px] text-slate-400" title={attempt.provider_message_id || ''}>{attempt.provider_message_id || 'Identifiant en attente'}</p></div>
                     <time className="text-slate-500">{formatInTimezone(attempt.finished_at || attempt.started_at, DEFAULT_TIMEZONE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
                   </div>;
@@ -1290,18 +1300,37 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               </button>
 
               {generatedToken && (
-                <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3">
-                  <p className="mb-2 text-xs font-bold text-emerald-800">Clé affichée une seule fois</p>
-                  <div className="flex items-center gap-2">
-                    <code className="min-w-0 flex-1 break-all rounded-lg bg-white p-2 text-xs text-slate-800">{generatedToken}</code>
-                    <button onClick={() => navigator.clipboard.writeText(generatedToken)} title="Copier"
-                      className="rounded-lg bg-emerald-600 p-2 text-white"><Copy className="h-4 w-4" /></button>
+                <div className="overflow-hidden rounded-xl border border-emerald-300 bg-emerald-50">
+                  <div className="grid grid-cols-2 border-b border-emerald-200 bg-white/70 p-1">
+                    <button type="button" onClick={() => setCredentialTab('key')}
+                      className={`rounded-lg px-2 py-2 text-xs font-bold transition-colors ${credentialTab === 'key' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-800 hover:bg-emerald-100'}`}>
+                      Clé API seule
+                    </button>
+                    <button type="button" onClick={() => setCredentialTab('openclaw')}
+                      className={`rounded-lg px-2 py-2 text-xs font-bold transition-colors ${credentialTab === 'openclaw' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-800 hover:bg-emerald-100'}`}>
+                      Message prêt pour OpenClaw
+                    </button>
                   </div>
-                  <button type="button" onClick={() => void copyIntegrationGuide()}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">
-                    {integrationGuideCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                    {integrationGuideCopied ? 'Tout est copié' : 'Copier tout pour OpenClaw'}
-                  </button>
+                  {credentialTab === 'key' ? (
+                    <div className="p-3">
+                      <p className="mb-2 text-xs font-bold text-emerald-800">Clé affichée une seule fois</p>
+                      <div className="flex items-center gap-2">
+                        <code className="min-w-0 flex-1 break-all rounded-lg bg-white p-2 text-xs text-slate-800">{generatedToken}</code>
+                        <button type="button" onClick={() => void navigator.clipboard.writeText(generatedToken)} title="Copier la clé"
+                          className="rounded-lg bg-emerald-600 p-2 text-white"><Copy className="h-4 w-4" /></button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-3">
+                      <p className="mb-2 text-xs font-bold text-emerald-800">À transmettre tel quel à votre agent OpenClaw</p>
+                      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-[10px] leading-relaxed text-slate-100">{integrationGuide}</pre>
+                      <button type="button" onClick={() => void copyIntegrationGuide()}
+                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">
+                        {integrationGuideCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        {integrationGuideCopied ? 'Message complet copié' : 'Copier le message complet'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1489,9 +1518,9 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
       )}
 
       {editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <form onSubmit={saveEditedUser} className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <form onSubmit={saveEditedUser} className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 sm:px-6">
               <div>
                 <h2 className="font-bold text-slate-900">Modifier l’utilisateur</h2>
                 <p className="mt-0.5 text-xs text-slate-500">Les changements sont appliqués immédiatement.</p>
@@ -1501,7 +1530,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               </button>
             </div>
 
-            <div className="space-y-4 p-6">
+            <div className="space-y-4 p-4 sm:p-6">
               <label className="block text-xs font-semibold text-slate-600">Nom complet
                 <input required value={editUserForm.full_name} onChange={event => setEditUserForm({ ...editUserForm, full_name: event.target.value })}
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500" />
@@ -1549,7 +1578,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               {editingUser.email.toLowerCase() !== 'contact@webfityou.com' ? (
                 <button type="button" onClick={() => deleteUser(editingUser)} disabled={saving}
                   className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50">

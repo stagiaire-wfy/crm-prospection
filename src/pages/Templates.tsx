@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Plus, X, CreditCard as Edit, Trash2, Mail, MessageCircle, Phone, FileText, Copy, Eye, Send, Code, Type, Check, AlertTriangle, Zap, Paperclip } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, X, CreditCard as Edit, Trash2, Mail, MessageCircle, Phone, FileText, Copy, Eye, Send, Code, Type, Check, AlertTriangle, Zap, Paperclip, Filter } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Template, ScriptPhoning, Contact } from '../types/database';
 import EmailSequences from '../components/EmailSequences';
@@ -7,6 +7,7 @@ import { usePermissions } from '../contexts/PermissionsContext';
 import { useBrand } from '../contexts/BrandContext';
 
 const TYPES = ['Email', 'WhatsApp', 'SMS'] as const;
+const DEFAULT_CATEGORIES = ['Jordan', 'Julien', 'Yoann'];
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
 
 function fileToBase64(file: File): Promise<string> {
@@ -58,6 +59,8 @@ export default function Templates() {
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
   const [editingScript, setEditingScript] = useState<ScriptPhoning | null>(null);
   const [filterType, setFilterType] = useState<string>('');
+  const [templateCategoryFilter, setTemplateCategoryFilter] = useState('');
+  const [scriptCategoryFilter, setScriptCategoryFilter] = useState('');
   const [previewTemplate, setPreviewTemplate] = useState<Template | null>(null);
   const [previewMode, setPreviewMode] = useState<'rendered' | 'source'>('rendered');
   const [showSendModal, setShowSendModal] = useState(false);
@@ -67,7 +70,7 @@ export default function Templates() {
   const [sendAttachment, setSendAttachment] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [emailSenders, setEmailSenders] = useState<Array<{ code: string; country: string; from_name: string; from_email: string }>>([]);
+  const [emailSenders, setEmailSenders] = useState<Array<{ code: string; country: string; provider: 'gmail' | 'resend'; from_name: string; from_email: string }>>([]);
   const [sendSenderCode, setSendSenderCode] = useState('');
 
   const [templateForm, setTemplateForm] = useState({
@@ -76,12 +79,14 @@ export default function Templates() {
     type: 'Email' as Template['type'],
     contenu: '',
     variables: [] as string[],
+    categorie: '',
   });
 
   const [scriptForm, setScriptForm] = useState({
     titre: '',
     contenu: '',
     actif: false,
+    categorie: '',
   });
 
   useEffect(() => { loadData(); }, [brand.id]);
@@ -92,7 +97,7 @@ export default function Templates() {
         supabase.from('templates').select('*').eq('brand_id', brand.id).order('created_at', { ascending: false }),
         supabase.from('scripts_phoning').select('*').eq('brand_id', brand.id).order('created_at', { ascending: false }),
         supabase.from('contacts').select('*').eq('brand_id', brand.id).order('nom', { ascending: true }),
-        supabase.from('brand_email_senders').select('code, country, from_name, from_email').eq('brand_id', brand.id).eq('active', true).order('country'),
+        supabase.from('brand_email_senders').select('code, country, provider, from_name, from_email').eq('brand_id', brand.id).eq('active', true).order('country'),
       ]);
       setTemplates(templatesRes.data || []);
       setScripts(scriptsRes.data || []);
@@ -105,12 +110,12 @@ export default function Templates() {
   };
 
   const resetTemplateForm = () => {
-    setTemplateForm({ titre: '', objet: '', type: 'Email', contenu: '', variables: [] });
+    setTemplateForm({ titre: '', objet: '', type: 'Email', contenu: '', variables: [], categorie: '' });
     setEditingTemplate(null);
   };
 
   const resetScriptForm = () => {
-    setScriptForm({ titre: '', contenu: '', actif: false });
+    setScriptForm({ titre: '', contenu: '', actif: false, categorie: '' });
     setEditingScript(null);
   };
 
@@ -146,13 +151,13 @@ export default function Templates() {
 
   const handleEditTemplate = (template: Template) => {
     setEditingTemplate(template);
-    setTemplateForm({ titre: template.titre, objet: template.objet || template.titre, type: template.type, contenu: template.contenu, variables: template.variables });
+    setTemplateForm({ titre: template.titre, objet: template.objet || template.titre, type: template.type, contenu: template.contenu, variables: template.variables, categorie: template.categorie || '' });
     setShowTemplateModal(true);
   };
 
   const handleEditScript = (script: ScriptPhoning) => {
     setEditingScript(script);
-    setScriptForm({ titre: script.titre, contenu: script.contenu, actif: script.actif });
+    setScriptForm({ titre: script.titre, contenu: script.contenu, actif: script.actif, categorie: script.categorie || '' });
     setShowScriptModal(true);
   };
 
@@ -249,7 +254,17 @@ export default function Templates() {
     }
   };
 
-  const filteredTemplates = filterType ? templates.filter(t => t.type === filterType) : templates;
+  const categories = useMemo(() => Array.from(new Set([
+    ...DEFAULT_CATEGORIES,
+    ...templates.map(template => template.categorie || ''),
+    ...scripts.map(script => script.categorie || ''),
+  ].filter(Boolean))).sort((a, b) => a.localeCompare(b, 'fr')), [templates, scripts]);
+
+  const filteredTemplates = templates.filter(template =>
+    (!filterType || template.type === filterType) &&
+    (!templateCategoryFilter || template.categorie === templateCategoryFilter)
+  );
+  const filteredScripts = scripts.filter(script => !scriptCategoryFilter || script.categorie === scriptCategoryFilter);
 
   const handleContactSelect = (id: string) => {
     setSendContactId(id);
@@ -270,13 +285,13 @@ export default function Templates() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Templates & Sequences</h1>
           <p className="text-sm text-slate-500 mt-0.5">Modeles de communication, scripts et sequences automatiques</p>
         </div>
         {mainTab === 'templates' && (
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex">
             <button onClick={() => { resetScriptForm(); setShowScriptModal(true); }} className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors text-sm font-semibold shadow-sm">
               <Phone className="w-4 h-4" /> Nouveau script
             </button>
@@ -288,16 +303,16 @@ export default function Templates() {
       </div>
 
       {/* Main tabs */}
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit">
+      <div className="flex w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 sm:w-fit">
         <button
           onClick={() => setMainTab('templates')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${mainTab === 'templates' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+          className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold transition-all ${mainTab === 'templates' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
         >
           <FileText className="w-4 h-4" /> Templates & Scripts
         </button>
         <button
           onClick={() => setMainTab('sequences')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${mainTab === 'sequences' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+          className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold transition-all ${mainTab === 'sequences' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
         >
           <Zap className="w-4 h-4" /> Sequences auto
         </button>
@@ -322,6 +337,15 @@ export default function Templates() {
               >{type}</button>
             ))}
           </div>
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+            <Filter className="h-3.5 w-3.5 text-blue-600" />
+            <span className="text-xs font-bold text-slate-600">Filtre</span>
+            <select value={templateCategoryFilter} onChange={event => setTemplateCategoryFilter(event.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none">
+              <option value="">Toutes les catégories ({templates.length})</option>
+              {categories.map(category => <option key={category} value={category}>{category} ({templates.filter(template => template.categorie === category).length})</option>)}
+            </select>
+            {templateCategoryFilter && <button onClick={() => setTemplateCategoryFilter('')} className="rounded p-1 text-slate-400 hover:bg-slate-100" title="Effacer le filtre"><X className="h-3.5 w-3.5" /></button>}
+          </div>
 
           {/* Template list */}
           <div className="space-y-3 max-h-[calc(100vh-280px)] overflow-y-auto pr-1">
@@ -341,7 +365,7 @@ export default function Templates() {
                       </div>
                       <div className="min-w-0">
                         <h3 className="font-semibold text-sm text-slate-900 truncate">{template.titre}</h3>
-                        <span className={`text-xs px-1.5 py-0.5 rounded ${getTypeColor(template.type)}`}>{template.type}</span>
+                        <div className="mt-1 flex flex-wrap gap-1"><span className={`text-xs px-1.5 py-0.5 rounded ${getTypeColor(template.type)}`}>{template.type}</span>{template.categorie && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-xs font-semibold text-violet-700">{template.categorie}</span>}</div>
                       </div>
                     </div>
                     <div className="flex gap-0.5 flex-shrink-0">
@@ -377,16 +401,24 @@ export default function Templates() {
 
           {/* Scripts section below */}
           <div className="border-t border-slate-200 pt-4">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:items-center sm:justify-between">
               <h3 className="font-bold text-sm text-slate-900">Scripts de phoning</h3>
+              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                <Filter className="h-3.5 w-3.5 text-emerald-600" /><span className="text-[10px] font-bold text-slate-500">Filtre</span>
+                <select value={scriptCategoryFilter} onChange={event => setScriptCategoryFilter(event.target.value)} className="max-w-32 bg-transparent text-xs text-slate-700 outline-none">
+                  <option value="">Toutes</option>
+                  {categories.map(category => <option key={category} value={category}>{category} ({scripts.filter(script => script.categorie === category).length})</option>)}
+                </select>
+              </div>
             </div>
             <div className="space-y-2">
-              {scripts.map(script => (
+              {filteredScripts.map(script => (
                 <div key={script.id} className={`bg-white rounded-xl border p-3 transition-all ${script.actif ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200'}`}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 min-w-0">
                       <Phone className={`w-4 h-4 flex-shrink-0 ${script.actif ? 'text-emerald-600' : 'text-slate-400'}`} />
                       <span className="font-medium text-sm text-slate-900 truncate">{script.titre}</span>
+                      {script.categorie && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">{script.categorie}</span>}
                       {script.actif && <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-bold flex-shrink-0">ACTIF</span>}
                     </div>
                     <div className="flex gap-0.5 flex-shrink-0">
@@ -399,7 +431,7 @@ export default function Templates() {
                   </div>
                 </div>
               ))}
-              {scripts.length === 0 && <p className="text-xs text-slate-400 text-center py-4">Aucun script</p>}
+              {filteredScripts.length === 0 && <p className="text-xs text-slate-400 text-center py-4">Aucun script pour ce filtre</p>}
             </div>
           </div>
         </div>
@@ -470,7 +502,7 @@ export default function Templates() {
                                   >
                                     {emailSenders.map(sender => (
                                       <option key={sender.code} value={sender.code}>
-                                        {sender.country === 'Israël' ? '🇮🇱 Epiderm AI' : '🇫🇷 Epiderme AI'} — {sender.from_email}
+                                        {sender.country === 'Israël' ? '🇮🇱 Epiderm AI' : '🇫🇷 Epiderme AI'} — {sender.from_email} via {sender.provider === 'gmail' ? 'Gmail' : 'Resend'}
                                       </option>
                                     ))}
                                   </select>
@@ -561,14 +593,14 @@ export default function Templates() {
 
       {/* Template Modal */}
       {showTemplateModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center rounded-t-2xl z-10">
+            <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
               <h2 className="text-lg font-bold text-slate-900">{editingTemplate ? 'Modifier le template' : 'Nouveau template'}</h2>
               <button onClick={() => { setShowTemplateModal(false); resetTemplateForm(); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleTemplateSubmit} className="p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleTemplateSubmit} className="p-4 space-y-5 sm:p-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Titre interne *</label>
                   <input required type="text" value={templateForm.titre} onChange={e => setTemplateForm({ ...templateForm, titre: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Ex: Premier contact commercial" />
@@ -589,6 +621,12 @@ export default function Templates() {
                     })}
                   </div>
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Catégorie de classement</label>
+                <input type="text" list="template-category-options" value={templateForm.categorie} onChange={event => setTemplateForm({ ...templateForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
+                <datalist id="template-category-options">{categories.map(category => <option key={category} value={category} />)}</datalist>
+                <p className="mt-1 text-[11px] text-slate-400">Cette information sert uniquement à filtrer et organiser le CRM.</p>
               </div>
               {templateForm.type === 'Email' && (
                 <div>
@@ -642,16 +680,21 @@ export default function Templates() {
 
       {/* Script Modal */}
       {showScriptModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center rounded-t-2xl z-10">
+            <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
               <h2 className="text-lg font-bold text-slate-900">{editingScript ? 'Modifier le script' : 'Nouveau script'}</h2>
               <button onClick={() => { setShowScriptModal(false); resetScriptForm(); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleScriptSubmit} className="p-6 space-y-5">
+            <form onSubmit={handleScriptSubmit} className="p-4 space-y-5 sm:p-6">
               <div>
                 <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Titre *</label>
                 <input required type="text" value={scriptForm.titre} onChange={e => setScriptForm({ ...scriptForm, titre: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Script d'appel commercial B2B" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Catégorie de classement</label>
+                <input type="text" list="script-category-options" value={scriptForm.categorie} onChange={event => setScriptForm({ ...scriptForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
+                <datalist id="script-category-options">{categories.map(category => <option key={category} value={category} />)}</datalist>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Contenu *</label>
@@ -672,9 +715,9 @@ export default function Templates() {
 
       {/* Send Email Modal */}
       {showSendModal && previewTemplate && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center rounded-t-2xl z-10">
+            <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 bg-blue-100 rounded-xl flex items-center justify-center">
                   <Send className="w-4 h-4 text-blue-600" />
@@ -686,7 +729,7 @@ export default function Templates() {
               </div>
               <button onClick={() => { setShowSendModal(false); setSendResult(null); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-4 h-4" /></button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-4 space-y-4 sm:p-6">
               {/* Contact selection */}
               <div>
                 <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Contact (optionnel)</label>
@@ -703,10 +746,10 @@ export default function Templates() {
               </div>
               {brand.code === 'epiderme_ai' && (
                 <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
-                  <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-violet-700">Expéditeur Resend *</label>
+                  <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-violet-700">Expéditeur *</label>
                   <select required value={sendSenderCode} onChange={event => setSendSenderCode(event.target.value)} className="w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm">
                     <option value="">Choisir France ou Israël…</option>
-                    {emailSenders.map(sender => <option key={sender.code} value={sender.code}>{sender.country === 'Israël' ? '🇮🇱' : '🇫🇷'} {sender.from_name} — {sender.from_email}</option>)}
+                    {emailSenders.map(sender => <option key={sender.code} value={sender.code}>{sender.country === 'Israël' ? '🇮🇱' : '🇫🇷'} {sender.from_name} — {sender.from_email} via {sender.provider === 'gmail' ? 'Gmail' : 'Resend'}</option>)}
                   </select>
                   <p className="mt-1.5 text-[11px] text-violet-700">Présélection automatique selon le pays du contact. Vous pouvez la modifier pour un envoi manuel.</p>
                 </div>
