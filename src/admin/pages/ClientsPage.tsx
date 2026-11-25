@@ -7,6 +7,8 @@ import { supabase } from '../lib/supabase';
 import PageHeader from '../../ui/PageHeader';
 import InfoTip from '../../ui/InfoTip';
 import { getClientStatusLabel, formatPrenom, formatNom } from '../utils/format';
+import { formuleOf, loadRecurring, offerName, type Recurring } from '../lib/formule';
+import { useBrand } from '../../contexts/BrandContext';
 
 const PAGE_SIZE = 10;
 
@@ -19,6 +21,10 @@ const PILL: Record<string, string> = { client: 'bg-emerald-50 text-emerald-700',
 
 export const ClientsPage: React.FC = () => {
   const navigate = useNavigate();
+  const { brand } = useBrand();
+  const offer = offerName(brand.code);
+  const [recurring, setRecurring] = useState<Map<string, Recurring>>(new Map());
+  const [formule, setFormule] = useState<'all' | 'recurrent' | 'oneshot'>('all');
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState('');
   const [statut, setStatut] = useState('all');
@@ -31,17 +37,20 @@ export const ClientsPage: React.FC = () => {
   const load = async () => {
       const { data, error: e } = await supabase.from('clients').select('id, prenom, nom, entreprise, email, telephone, statut, created_at').order('nom', { ascending: true });
       if (e) setError(e.message); else setClients((data ?? []) as Client[]);
+      try { setRecurring(await loadRecurring()); } catch (err) { setError((err as Error).message); }
       setLoading(false);
   };
   useEffect(() => { void load(); }, []);
 
   const label = (c: Client) => `${formatPrenom(c.prenom)} ${formatNom(c.nom)}${c.entreprise ? ` · ${c.entreprise}` : ''}`;
-  useEffect(() => { setPage(1); }, [search, statut]);
+  useEffect(() => { setPage(1); }, [search, statut, formule]);
   const counts = useMemo(() => Object.fromEntries(STATUTS.map(s => [s.id, s.id === 'all' ? clients.length : clients.filter(c => c.statut === s.id).length])), [clients]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return clients.filter(c => (statut === 'all' || c.statut === statut) && (!q || [c.prenom, c.nom, c.email, c.entreprise, c.telephone].some(v => (v ?? '').toLowerCase().includes(q))));
-  }, [clients, search, statut]);
+    return clients.filter(c => (statut === 'all' || c.statut === statut) && (formule === 'all' || formuleOf(c.statut, recurring.get(c.id)) === formule) && (!q || [c.prenom, c.nom, c.email, c.entreprise, c.telephone].some(v => (v ?? '').toLowerCase().includes(q))));
+  }, [clients, search, statut, formule, recurring]);
+  const nb = (f: 'recurrent' | 'oneshot') => clients.filter(c => formuleOf(c.statut, recurring.get(c.id)) === f).length;
+  const mrr = clients.reduce((s, c) => s + (recurring.get(c.id)?.montant ?? 0), 0) / 100;
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, pageCount);
   const visible = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -54,6 +63,18 @@ export const ClientsPage: React.FC = () => {
         actions={<button onClick={() => navigate('/clients/new')} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800"><Plus className="h-4 w-4" />Nouveau client</button>}
       />
       {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
+
+      <div className="mb-3 grid gap-3 sm:grid-cols-3">
+        {([
+          ['all', 'Tous les clients', `${clients.length}`, 'toutes les fiches'],
+          ['recurrent', `Récurrents · ${offer}`, `${nb('recurrent')}`, `${mrr.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })} HT par mois`],
+          ['oneshot', 'One-shot', `${nb('oneshot')}`, 'création seule, sans abonnement'],
+        ] as const).map(([id, title, value, hint]) => (
+          <button key={id} onClick={() => setFormule(id)} aria-pressed={formule === id} className={`rounded-xl border bg-white p-4 text-left transition-colors ${formule === id ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-300'}`}>
+            <span className="block text-xs text-slate-500">{title}</span><span className="mt-1 block text-2xl font-semibold tracking-tight text-slate-900">{value}</span><span className="block text-xs text-slate-400">{hint}</span>
+          </button>
+        ))}
+      </div>
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-1.5">
@@ -82,8 +103,8 @@ export const ClientsPage: React.FC = () => {
           <div className="px-6 py-16 text-center"><Users className="mx-auto mb-3 h-6 w-6 text-slate-300" /><p className="text-sm font-medium text-slate-700">{clients.length ? 'Aucun client ne correspond' : 'Aucun client pour l\'instant'}</p><p className="mt-1 text-sm text-slate-400">{clients.length ? 'Essayez un autre filtre ou une autre recherche.' : 'Créez votre première fiche avec « Nouveau client ».'}</p></div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="bg-slate-50"><tr><th className="w-10 pl-4"><input type="checkbox" aria-label="Tout sélectionner" checked={visible.length > 0 && visible.every(c => picked.has(c.id))} onChange={e => setPicked(p => { const n = new Set(p); visible.forEach(c => (e.target.checked ? n.add(c.id) : n.delete(c.id))); return n; })} className="h-4 w-4 rounded border-slate-300" /></th>{['Prénom', 'Nom', 'Entreprise', 'Contact', 'Statut'].map(h => <th key={h} className="px-5 py-2.5 text-xs font-medium text-slate-500">{h}</th>)}<th className="w-20" /></tr></thead>
+            <table className="w-full min-w-[840px] text-left text-sm">
+              <thead className="bg-slate-50"><tr><th className="w-10 pl-4"><input type="checkbox" aria-label="Tout sélectionner" checked={visible.length > 0 && visible.every(c => picked.has(c.id))} onChange={e => setPicked(p => { const n = new Set(p); visible.forEach(c => (e.target.checked ? n.add(c.id) : n.delete(c.id))); return n; })} className="h-4 w-4 rounded border-slate-300" /></th>{['Prénom', 'Nom', 'Entreprise', 'Contact', 'Statut', 'Formule'].map(h => <th key={h} className="px-5 py-2.5 text-xs font-medium text-slate-500">{h}</th>)}<th className="w-20" /></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {visible.map(c => (
                   <tr key={c.id} onClick={() => navigate(`/clients/${c.id}`)} className={`group cursor-pointer hover:bg-slate-50 ${picked.has(c.id) ? 'bg-slate-50' : ''}`}>
@@ -93,6 +114,7 @@ export const ClientsPage: React.FC = () => {
                     <td className="max-w-[220px] truncate px-5 py-3 text-slate-600">{c.entreprise || '—'}</td>
                     <td className="px-5 py-3"><span className="block truncate text-slate-700">{c.email}</span>{c.telephone && <span className="block text-xs text-slate-400">{c.telephone}</span>}</td>
                     <td className="px-5 py-3"><span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${PILL[c.statut] ?? PILL.prospect}`}>{getClientStatusLabel(c.statut)}</span></td>
+                    <td className="whitespace-nowrap px-5 py-3">{formuleOf(c.statut, recurring.get(c.id)) === 'recurrent' ? <span className="inline-flex rounded-md bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">{offer}</span> : formuleOf(c.statut, recurring.get(c.id)) === 'oneshot' ? <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">One-shot</span> : <span className="text-slate-300">—</span>}</td>
                     <td className="pr-4 text-right"><span className="inline-flex items-center gap-1"><button aria-label={`Supprimer ${label(c)}`} title="Supprimer" onClick={e => { e.stopPropagation(); setToDelete([{ id: c.id, label: label(c) }]); }} className="rounded-md p-1.5 text-slate-300 opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 focus:opacity-100"><Trash2 className="h-4 w-4" /></button><ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-slate-500" /></span></td>
                   </tr>
                 ))}

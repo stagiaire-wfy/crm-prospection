@@ -20,6 +20,9 @@ import { formatDate, getClientStatusLabel, formatPrenom, formatNom } from '../ut
 import InfoTip from '../../ui/InfoTip';
 import DeleteClientDialog from '../components/DeleteClientDialog';
 import type { Database } from '../lib/database.types';
+import FormuleBanner from '../components/FormuleBanner';
+import { formuleOf, loadRecurring, offerName, type Recurring } from '../lib/formule';
+import { useBrand } from '../../contexts/BrandContext';
 
 type Client = Database['public']['Tables']['clients']['Row'];
 
@@ -32,6 +35,14 @@ export const ClientDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabType>('echanges');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { brand } = useBrand();
+  const offer = offerName(brand.code);
+  const [sub, setSub] = useState<Recurring | undefined>();
+  const [subKnown, setSubKnown] = useState(false);
+  const [showAnyway, setShowAnyway] = useState(false);
+  const refreshSub = () => { if (id) loadRecurring(id).then(m => { setSub(m.get(id)); setSubKnown(true); }).catch(e => console.error(e)); };
+  // Relu à chaque changement d'onglet : l'abonnement peut avoir été modifié.
+  useEffect(refreshSub, [id, activeTab]);
 
   useEffect(() => {
     if (id) {
@@ -88,6 +99,8 @@ export const ClientDetailPage: React.FC = () => {
     { id: 'seo' as TabType, label: 'SEO', icon: TrendingUp, info: 'Suivi du référencement du site du client.' },
     { id: 'social' as TabType, label: 'Réseaux sociaux', icon: Share2, info: 'Publications et résultats sur les réseaux du client.' },
   ];
+  const formule = subKnown ? formuleOf(client.statut, sub) : null;
+  const notIncluded = formule === 'oneshot' && !showAnyway && (activeTab === 'seo' || activeTab === 'social');
   const initials = `${client.prenom?.[0] ?? ''}${client.nom?.[0] ?? ''}`.toUpperCase();
   const PILL: Record<string, string> = { client: 'bg-emerald-50 text-emerald-700', en_negociation: 'bg-amber-50 text-amber-700', prospect: 'bg-slate-100 text-slate-600', resilie: 'bg-red-50 text-red-700' };
   const rows: { icon: React.ElementType; label: string; value: React.ReactNode }[] = [
@@ -130,6 +143,8 @@ export const ClientDetailPage: React.FC = () => {
         {client.notes_internes && <div className="border-t border-slate-100 px-5 py-4"><p className="mb-1 text-xs text-slate-400">Notes internes</p><p className="whitespace-pre-wrap text-sm text-slate-700">{client.notes_internes}</p></div>}
       </section>
 
+      {formule && id && <FormuleBanner clientId={id} offer={offer} formule={formule} sub={sub} onActivated={() => { refreshSub(); void loadClient(); }} onManage={() => setActiveTab('abonnements')} />}
+
       <nav className="-mb-1 flex gap-1 overflow-x-auto border-b border-slate-200">
         {tabs.map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`-mb-px inline-flex flex-shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm transition-colors ${activeTab === tab.id ? 'border-slate-900 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>
@@ -148,8 +163,15 @@ export const ClientDetailPage: React.FC = () => {
         {activeTab === 'abonnements' && id && <AbonnementsTab clientId={id} />}
         {activeTab === 'credentials' && id && <CredentialsTab clientId={id} />}
         {activeTab === 'cahier' && id && <CahierChargesTab clientId={id} />}
-        {activeTab === 'seo' && id && <SeoTab clientId={id} />}
-        {activeTab === 'social' && id && <SocialTab clientId={id} />}
+        {notIncluded && (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+            <p className="text-sm font-medium text-slate-700">{activeTab === 'seo' ? 'Le référencement' : 'Les réseaux sociaux'} : non inclus pour un client one-shot</p>
+            <p className="mt-1 text-sm text-slate-400">Le suivi fait partie de {offer}.</p>
+            <button onClick={() => setShowAnyway(true)} className="mt-3 text-sm font-medium text-blue-600 hover:text-blue-800">Afficher quand même</button>
+          </div>
+        )}
+        {!notIncluded && activeTab === 'seo' && id && <SeoTab clientId={id} />}
+        {!notIncluded && activeTab === 'social' && id && <SocialTab clientId={id} />}
       </div>
       {confirmDelete && <DeleteClientDialog clients={[{ id: client.id, label: `${formatPrenom(client.prenom)} ${formatNom(client.nom)}${client.entreprise ? ` · ${client.entreprise}` : ''}` }]} onClose={() => setConfirmDelete(false)} onDeleted={() => navigate('/clients')} />}
     </div>
