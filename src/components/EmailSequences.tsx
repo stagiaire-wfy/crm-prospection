@@ -436,12 +436,12 @@ export default function EmailSequences() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Sequences email automatiques</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Sequences email automatiques</h2>
           <p className="text-xs text-slate-500 mt-0.5">Programmez des chaines d'emails avec envoi humain et reecriture IA</p>
         </div>
         <button
           onClick={() => { resetForm(); setShowModal(true); }}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm"
+          className="flex items-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm"
         >
           <Plus className="w-4 h-4" /> Nouvelle sequence
         </button>
@@ -451,7 +451,7 @@ export default function EmailSequences() {
 
       <div className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <Filter className="h-3.5 w-3.5 text-blue-600" />
-        <span className="text-xs font-bold text-slate-600">Filtre</span>
+        <span className="text-xs font-semibold text-slate-600">Filtre</span>
         <select value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setSelectedSeq(null); }} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none">
           <option value="">Toutes les catégories ({sequences.length})</option>
           {sequenceCategories.map(category => <option key={category} value={category}>{category} ({sequences.filter(sequence => sequence.categorie === category).length})</option>)}
@@ -464,7 +464,7 @@ export default function EmailSequences() {
         {/* Sequences list */}
         <div className="space-y-3">
           {filteredSequences.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
+            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center">
               <Mail className="w-10 h-10 text-slate-200 mx-auto mb-3" />
               <p className="text-slate-500 font-medium text-sm">Aucune sequence creee</p>
               <p className="text-xs text-slate-400 mt-1">Creez une sequence pour automatiser vos suivis par email</p>
@@ -477,17 +477,17 @@ export default function EmailSequences() {
                 <div
                   key={seq.id}
                   onClick={() => setSelectedSeq(isSelected ? null : seq)}
-                  className={`bg-white rounded-xl border p-4 cursor-pointer transition-all ${isSelected ? 'border-blue-400 shadow-md ring-2 ring-blue-100' : 'border-slate-200 hover:border-slate-300 hover:shadow-sm'}`}
+                  className={`bg-white rounded-xl border p-4 cursor-pointer transition-all ${isSelected ? 'border-blue-400 shadow-sm ring-2 ring-blue-100' : 'border-slate-200 hover:border-slate-300 hover:shadow-sm'}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold text-sm text-slate-900 truncate">{seq.titre}</h3>
-                        {seq.categorie && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">{seq.categorie}</span>}
-                        {!seq.actif && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded-full font-bold">PAUSE</span>}
+                        {seq.categorie && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">{seq.categorie}</span>}
+                        {!seq.actif && <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded-full font-semibold">PAUSE</span>}
                         {seq.rewrite_ia && <span title="Reecriture IA active"><Brain className="w-3 h-3 text-violet-500" /></span>}
                         {brand.code === 'epiderme_ai' && (
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${seq.target_country === 'Israël' ? 'bg-sky-50 text-sky-700' : 'bg-blue-50 text-blue-700'}`}>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${seq.target_country === 'Israël' ? 'bg-sky-50 text-sky-700' : 'bg-blue-50 text-blue-700'}`}>
                             {seq.target_country === 'Israël' ? '🇮🇱 Epiderm AI' : seq.target_country === 'France' ? '🇫🇷 Epiderme AI' : '🌍 Selon le contact'}
                           </span>
                         )}
@@ -547,13 +547,13 @@ export default function EmailSequences() {
         {/* Detail / Enrollments panel */}
         <div>
           {selectedSeq ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden sticky top-6">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden sticky top-6">
               <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900">{selectedSeq.titre}</h3>
+                  <h3 className="font-semibold text-sm text-slate-900">{selectedSeq.titre}</h3>
                   <p className="text-xs text-slate-400">{seqEnrollments.length} contact(s) inscrits</p>
                 </div>
-                <button onClick={() => openEnrollModal(selectedSeq)} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 transition-colors">
+                <button onClick={() => openEnrollModal(selectedSeq)} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition-colors">
                   <Plus className="w-3 h-3" /> Inscrire
                 </button>
               </div>
@@ -569,7 +569,7 @@ export default function EmailSequences() {
                     return (
                       <div key={enr.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 ${enr.statut === 'active' ? 'bg-blue-600' : enr.statut === 'completed' ? 'bg-emerald-600' : 'bg-slate-400'}`}>
+                          <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 ${enr.statut === 'active' ? 'bg-blue-600' : enr.statut === 'completed' ? 'bg-emerald-600' : 'bg-slate-400'}`}>
                             {c?.prenom?.[0]}{c?.nom?.[0]}
                           </div>
                           <div className="min-w-0">
@@ -600,7 +600,7 @@ export default function EmailSequences() {
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 flex flex-col items-center justify-center py-16 text-center sticky top-6">
+            <div className="bg-white rounded-xl border border-slate-200 flex flex-col items-center justify-center py-16 text-center sticky top-6">
               <Mail className="w-10 h-10 text-slate-200 mb-3" />
               <p className="text-slate-500 font-medium text-sm">Selectionnez une sequence</p>
               <p className="text-xs text-slate-400 mt-1">pour voir les contacts inscrits</p>
@@ -612,24 +612,24 @@ export default function EmailSequences() {
       {/* Create/Edit Sequence Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-sm max-w-2xl w-full max-h-[92vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
-              <h2 className="text-lg font-bold text-slate-900">{editingSeq ? 'Modifier la sequence' : 'Nouvelle sequence email'}</h2>
+              <h2 className="text-lg font-semibold text-slate-900">{editingSeq ? 'Modifier la sequence' : 'Nouvelle sequence email'}</h2>
               <button onClick={() => { setShowModal(false); resetForm(); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-4 space-y-5 sm:p-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Nom de la sequence *</label>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Nom de la sequence *</label>
                   <input required type="text" value={form.titre} onChange={e => setForm({ ...form, titre: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Ex: Sequence de bienvenue" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Description</label>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Description</label>
                   <input type="text" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Description courte..." />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Catégorie de classement</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Catégorie de classement</label>
                 <input type="text" list="sequence-category-options" value={form.categorie} onChange={event => setForm({ ...form, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
                 <datalist id="sequence-category-options">{sequenceCategories.map(category => <option key={category} value={category} />)}</datalist>
                 <p className="mt-1 text-[11px] text-slate-400">Cette catégorie sert uniquement à organiser et filtrer les séquences.</p>
@@ -637,7 +637,7 @@ export default function EmailSequences() {
 
               {brand.code === 'epiderme_ai' && (
                 <div className="rounded-xl border border-violet-200 bg-violet-50 p-4">
-                  <label htmlFor="sequence-target-country" className="mb-2 block text-xs font-bold uppercase tracking-wide text-violet-700">Choix de l’espace d’envoi *</label>
+                  <label htmlFor="sequence-target-country" className="mb-2 block text-xs font-semibold text-violet-700">Choix de l’espace d’envoi *</label>
                   <select
                     id="sequence-target-country"
                     required
@@ -658,7 +658,7 @@ export default function EmailSequences() {
 
               {/* Sending config */}
               <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
-                <p className="text-xs font-bold text-slate-600 uppercase tracking-wide mb-3">Algorithme d'envoi humain</p>
+                <p className="text-xs font-semibold text-slate-600 mb-3">Algorithme d'envoi humain</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label className="block text-[10px] text-slate-500 font-semibold mb-1">Delai base (min)</label>
@@ -699,7 +699,7 @@ export default function EmailSequences() {
                 </div>
                 <div className="mt-3 p-2.5 bg-white rounded-lg border border-slate-200">
                   <p className="text-[10px] text-slate-500 leading-relaxed">
-                    Delai reel entre 2 mails : <span className="font-bold text-slate-700">{Math.max(1, Math.round(form.delai_base_minutes * (1 - form.alea_pourcentage / 100)))} - {Math.round(form.delai_base_minutes * (1 + form.alea_pourcentage / 100))} min</span>
+                    Delai reel entre 2 mails : <span className="font-semibold text-slate-700">{Math.max(1, Math.round(form.delai_base_minutes * (1 - form.alea_pourcentage / 100)))} - {Math.round(form.delai_base_minutes * (1 + form.alea_pourcentage / 100))} min</span>
                     {form.rewrite_ia && <span className="ml-2 text-violet-600 font-semibold">+ IA reecrit chaque email</span>}
                   </p>
                 </div>
@@ -708,7 +708,7 @@ export default function EmailSequences() {
               {/* Steps */}
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide">Etapes de la sequence</label>
+                  <label className="block text-xs font-semibold text-slate-500 ">Etapes de la sequence</label>
                   <button type="button" onClick={addStep} className="flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 transition-colors">
                     <Plus className="w-3 h-3" /> Ajouter une etape
                   </button>
@@ -717,7 +717,7 @@ export default function EmailSequences() {
                   {form.etapes.map((step, idx) => (
                     <div key={idx} className="flex items-start gap-3 bg-slate-50 rounded-xl p-3 border border-slate-200">
                       <div className="flex flex-col items-center flex-shrink-0 pt-1">
-                        <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">{idx + 1}</div>
+                        <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-semibold">{idx + 1}</div>
                       </div>
                       <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-3">
                         <div>
@@ -770,7 +770,7 @@ export default function EmailSequences() {
 
               <div className="flex gap-3 pt-1">
                 <button type="button" onClick={() => { setShowModal(false); resetForm(); }} className="flex-1 px-4 py-2.5 border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 text-sm font-medium transition-colors">Annuler</button>
-                <button type="submit" className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm">{editingSeq ? 'Enregistrer' : 'Creer'}</button>
+                <button type="submit" className="flex-1 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm">{editingSeq ? 'Enregistrer' : 'Creer'}</button>
               </div>
             </form>
           </div>
@@ -780,10 +780,10 @@ export default function EmailSequences() {
       {/* Enroll Contacts Modal - Advanced */}
       {showEnrollModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col">
+          <div className="bg-white rounded-xl shadow-sm max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col">
             <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center flex-shrink-0">
               <div>
-                <h3 className="font-bold text-slate-900">Inscrire des contacts</h3>
+                <h3 className="font-semibold text-slate-900">Inscrire des contacts</h3>
                 <p className="text-xs text-slate-500 mt-0.5">Sequence: {showEnrollModal.titre}</p>
                 {brand.code === 'epiderme_ai' && showEnrollModal.target_country && (
                   <p className="mt-1 text-xs font-semibold text-violet-700">
@@ -797,7 +797,7 @@ export default function EmailSequences() {
             <div className="p-5 space-y-4 overflow-y-auto flex-1">
               {/* Mode selection */}
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-2 uppercase tracking-wide">Mode de selection</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-2 ">Mode de selection</label>
                 <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl sm:grid-cols-4">
                   <button type="button" onClick={() => { setEnrollMode('individual'); setSelectedContactIds(new Set()); }} className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${enrollMode === 'individual' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}>
                     <Users className="w-3.5 h-3.5" /> Individuel
@@ -817,12 +817,12 @@ export default function EmailSequences() {
               {/* Sector filter */}
               {enrollMode === 'sector' && (
                 <div className="rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500"><span>Secteur d'activité</span><span>Contacts dans le CRM</span></div>
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-500"><span>Secteur d'activité</span><span>Contacts dans le CRM</span></div>
                   <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
                     {sectorStats.map(sector => (
                       <button key={sector.label} type="button" onClick={() => selectSector(sector.label)} className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ${enrollSector === sector.label ? 'bg-blue-50 text-blue-800' : 'hover:bg-slate-50 text-slate-700'}`}>
                         <span className="truncate text-xs font-semibold">{sector.label}</span>
-                        <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-slate-700 border border-slate-200">{sector.total}</span><span className="ml-2 text-[10px] text-slate-400">{sector.available} disponible(s)</span></span>
+                        <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-semibold text-slate-700 border border-slate-200">{sector.total}</span><span className="ml-2 text-[10px] text-slate-400">{sector.available} disponible(s)</span></span>
                       </button>
                     ))}
                     {!sectorStats.length && <p className="px-3 py-5 text-center text-xs text-slate-400">Aucun secteur renseigné.</p>}
@@ -833,12 +833,12 @@ export default function EmailSequences() {
               {/* Location filter */}
               {enrollMode === 'location' && (
                 <div className="rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500"><span>Pays ou ville</span><span>Contacts dans le CRM</span></div>
+                  <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-[10px] font-semibold text-slate-500"><span>Pays ou ville</span><span>Contacts dans le CRM</span></div>
                   <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
                     {locationStats.map(location => (
                       <button key={location.key} type="button" onClick={() => selectLocation(location.key)} className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ${enrollLocation === location.key ? 'bg-blue-50 text-blue-800' : 'hover:bg-slate-50 text-slate-700'}`}>
                         <span className="truncate text-xs font-semibold">{location.label}</span>
-                        <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-slate-700 border border-slate-200">{location.total}</span><span className="ml-2 text-[10px] text-slate-400">{location.available} disponible(s)</span></span>
+                        <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-semibold text-slate-700 border border-slate-200">{location.total}</span><span className="ml-2 text-[10px] text-slate-400">{location.available} disponible(s)</span></span>
                       </button>
                     ))}
                     {!locationStats.length && <p className="px-3 py-5 text-center text-xs text-slate-400">Aucun lieu renseigné.</p>}
@@ -858,7 +858,7 @@ export default function EmailSequences() {
                       {dateStats.slice(0, 30).map(item => (
                         <button key={item.date} type="button" onClick={() => selectAddedDate(item.date)} className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ${enrollDate === item.date ? 'bg-blue-50 text-blue-800' : 'hover:bg-slate-50 text-slate-700'}`}>
                           <span className="text-xs font-semibold capitalize">{formatCalendarDate(item.date)}</span>
-                          <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-bold text-slate-700 border border-slate-200">{item.total}</span><span className="ml-2 text-[10px] text-slate-400">{item.available} disponible(s)</span></span>
+                          <span className="flex-shrink-0 text-right"><span className="rounded-full bg-white px-2 py-1 text-xs font-semibold text-slate-700 border border-slate-200">{item.total}</span><span className="ml-2 text-[10px] text-slate-400">{item.available} disponible(s)</span></span>
                         </button>
                       ))}
                     </div>
@@ -881,7 +881,7 @@ export default function EmailSequences() {
               {/* Select all / none */}
               <div className="flex items-center justify-between">
                 <p className="text-xs text-slate-500">
-                  <span className="font-bold text-slate-700">{selectedContactIds.size}</span> sélectionné(s) · {filteredEnrollContacts.length} affiché(s)
+                  <span className="font-semibold text-slate-700">{selectedContactIds.size}</span> sélectionné(s) · {filteredEnrollContacts.length} affiché(s)
                 </p>
                 <div className="flex gap-2">
                   <button type="button" onClick={selectAll} className="text-[10px] font-semibold text-blue-600 hover:text-blue-800 px-2 py-1 hover:bg-blue-50 rounded-lg transition-colors">Tout selectionner</button>
@@ -926,7 +926,7 @@ export default function EmailSequences() {
                   <div className="space-y-1">
                     {showEnrollModal.etapes.map((step, i) => (
                       <div key={i} className="flex items-center gap-2 text-xs text-blue-600">
-                        <span className="font-mono font-bold">J+{step.delay_days}</span>
+                        <span className="font-mono font-semibold">J+{step.delay_days}</span>
                         <ChevronRight className="w-3 h-3 text-blue-300" />
                         <span className="truncate">{getTemplateName(step.template_id)}</span>
                       </div>
@@ -946,7 +946,7 @@ export default function EmailSequences() {
               <button
                 onClick={handleEnroll}
                 disabled={selectedContactIds.size === 0 || enrolling}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50"
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50"
               >
                 {enrolling ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
                 Inscrire {selectedContactIds.size > 0 ? `(${selectedContactIds.size})` : ''}

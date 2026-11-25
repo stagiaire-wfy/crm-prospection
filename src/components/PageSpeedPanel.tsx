@@ -30,7 +30,7 @@ function Gauge({ score, label }: { score: number | null; label: string }) {
             <circle cx="28" cy="28" r={r} fill="none" stroke={color} strokeWidth="4" strokeDasharray={`${frac * c} ${c}`} strokeLinecap="round" />
           )}
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-sm font-bold" style={{ color }}>
+        <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold" style={{ color }}>
           {score ?? '–'}
         </span>
       </div>
@@ -54,7 +54,7 @@ function AgenticGauge({ passed, total }: { passed: number | null; total: number 
             <circle cx="28" cy="28" r={r} fill="none" stroke={color} strokeWidth="4" strokeDasharray={`${frac * c} ${c}`} strokeLinecap="round" />
           )}
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-xs font-bold" style={{ color }}>
+        <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold" style={{ color }}>
           {hasData ? `${passed}/${total}` : '–'}
         </span>
       </div>
@@ -126,7 +126,7 @@ export default function PageSpeedPanel({ contact, onUpdated }: Props) {
             onClick={analyze}
             disabled={running}
             title="Analyser mobile + ordinateur"
-            className="flex items-center gap-1 px-2 py-1 bg-blue-600 text-white rounded-md text-[10px] font-semibold hover:bg-blue-700 transition-colors disabled:opacity-60"
+            className="flex items-center gap-1 px-2 py-1 bg-slate-900 text-white rounded-md text-[10px] font-semibold hover:bg-slate-800 transition-colors disabled:opacity-60"
           >
             {running ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
             {running ? 'Analyse...' : scores ? 'Actualiser' : 'Analyser'}

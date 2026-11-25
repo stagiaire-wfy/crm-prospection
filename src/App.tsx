@@ -8,12 +8,21 @@ import Interactions from './pages/Interactions';
 import Taches from './pages/Taches';
 import Agenda from './pages/Agenda';
 import Templates from './pages/Templates';
-import Parametres from './pages/Parametres';
+import Reglages from './pages/Reglages';
 import Rapport from './pages/Rapport';
 import Pointage from './pages/Pointage';
 import ProgrammationAppels from './pages/ProgrammationAppels';
-import Administration from './pages/Administration';
 import SuiviProspection from './pages/SuiviProspection';
+import AdminModule from './admin/AdminModule';
+import { ADMIN_PREFIX } from './navigation';
+import Entretiens from './pages/Entretiens';
+import Acquisition from './growth/Acquisition';
+import VisibiliteSeoGeo from './growth/VisibiliteSeoGeo';
+import Publicite from './growth/Publicite';
+import SitesClients from './growth/SitesClients';
+import Automatisation from './growth/Automatisation';
+import CalendrierEditorial from './growth/CalendrierEditorial';
+import ReseauxSociaux from './growth/ReseauxSociaux';
 import { supabase } from './lib/supabase';
 import type { Contact, Profile } from './types/database';
 import { PermissionsProvider } from './contexts/PermissionsContext';
@@ -43,7 +52,8 @@ const legacyProfile = (user: SessionUser): Profile => {
 };
 
 function App() {
-  const [currentPage, setCurrentPage] = useState('dashboard');
+  const [currentPage, setCurrentPage] = useState(() => localStorage.getItem('crm-landing-page') || 'dashboard');
+  const [settingsKey, setSettingsKey] = useState(0);
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
   const [editContactTarget, setEditContactTarget] = useState<Contact | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -110,15 +120,23 @@ function App() {
   };
 
   const handleNavigate = (page: string) => {
+    if (page.startsWith('parametres:')) {
+      sessionStorage.setItem('crm_admin_tab', page.split(':')[1]);
+      setSettingsKey(k => k + 1);
+      page = 'parametres';
+    }
     setCurrentPage(page);
     if (page !== 'contact-detail') setSelectedContactId(null);
     setEditContactTarget(null);
   };
 
   const renderPage = () => {
+    if (currentPage.startsWith(ADMIN_PREFIX)) {
+      return <AdminModule key={currentPage} profile={profile} path={currentPage.slice(ADMIN_PREFIX.length)} />;
+    }
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard />;
+        return <Dashboard onNavigate={handleNavigate} isAdmin={profile?.role === 'admin'} name={profile?.full_name} profileId={profile?.id} />;
       case 'contacts':
         return (
           <Contacts
@@ -140,25 +158,42 @@ function App() {
       case 'interactions':
         return <Interactions onOpenContact={navigateToContact} timezone={profile?.timezone} profileId={profile?.id} />;
       case 'taches':
-        return <Taches timezone={profile?.timezone} />;
+        return <Taches timezone={profile?.timezone} mode="taches" />;
+      case 'relances':
+        return <Taches timezone={profile?.timezone} mode="relances" />;
       case 'agenda':
         return <Agenda />;
       case 'templates':
         return <Templates />;
       case 'parametres':
-        return <Parametres />;
+      case 'administration':
+        return profile ? <Reglages key={settingsKey} profile={profile} onOpenContact={navigateToContact} /> : null;
       case 'rapport':
-        return <Rapport />;
+        return <Rapport isAdmin={profile?.role === 'admin'} profileId={profile?.id} />;
       case 'pointage':
         return <Pointage timezone={profile?.timezone} />;
       case 'programmation-appels':
         return <ProgrammationAppels onOpenContact={navigateToContact} />;
       case 'suivi':
         return <SuiviProspection />;
-      case 'administration':
-        return profile?.role === 'admin' ? <Administration onOpenContact={navigateToContact} /> : <Dashboard />;
+      case 'entretiens':
+        return profile?.role === 'admin' ? <Entretiens /> : null;
+      case 'growth-acquisition':
+        return profile?.role === 'admin' ? <Acquisition /> : null;
+      case 'growth-seo-geo':
+        return profile?.role === 'admin' ? <VisibiliteSeoGeo /> : null;
+      case 'growth-ads':
+        return profile?.role === 'admin' ? <Publicite /> : null;
+      case 'growth-social':
+        return profile?.role === 'admin' ? <ReseauxSociaux /> : null;
+      case 'growth-editorial':
+        return profile?.role === 'admin' ? <CalendrierEditorial scope="own" /> : null;
+      case 'growth-automation':
+        return profile?.role === 'admin' ? <Automatisation /> : null;
+      case 'growth-sites':
+        return profile?.role === 'admin' ? <SitesClients /> : null;
       default:
-        return <Dashboard />;
+        return <Dashboard onNavigate={handleNavigate} isAdmin={profile?.role === 'admin'} name={profile?.full_name} profileId={profile?.id} />;
     }
   };
 
@@ -177,7 +212,7 @@ function App() {
   return (
     <PermissionsProvider profile={profile}>
       <BrandProvider profile={profile}>
-        <Layout currentPage={currentPage} onNavigate={handleNavigate} profile={profile}>
+        <Layout currentPage={currentPage} onNavigate={handleNavigate} onOpenContact={navigateToContact} profile={profile}>
           {renderPage()}
         </Layout>
       </BrandProvider>

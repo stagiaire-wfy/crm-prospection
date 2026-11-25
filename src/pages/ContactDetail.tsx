@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
-import { ArrowLeft, Phone, Mail, MailX, Building2, MapPin, Globe, Instagram, Facebook, Linkedin, Twitter, Clock, Trash2, CheckSquare, FileText, Upload, Download, ExternalLink, X, CreditCard as Edit3, Check, MessageCircle, Calendar, AlertTriangle, Eye, Sparkles, UserRound } from 'lucide-react';
+import { ArrowLeft, Phone, Mail, MailX, Building2, MapPin, Globe, Instagram, Facebook, Linkedin, Twitter, Clock, Trash2, CheckSquare, FileText, Upload, Download, ExternalLink, X, CreditCard as Edit3, Check, MessageCircle, Calendar, AlertTriangle, Eye, Sparkles, UserRound, PhoneCall } from 'lucide-react';
+import { MoodPicker, MoodBadge } from '../components/MoodPicker';
 import { supabase } from '../lib/supabase';
 import type { Contact, Interaction, Tache, ContactDocument, Profile } from '../types/database';
 import { usePermissions } from '../contexts/PermissionsContext';
@@ -87,9 +88,11 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
   const [draggingPdf, setDraggingPdf] = useState(false);
   const [showQuickModal, setShowQuickModal] = useState(false);
   const [showAiEnrich, setShowAiEnrich] = useState(false);
+  const [callListState, setCallListState] = useState<'idle' | 'added'>('idle');
+  const [actionError, setActionError] = useState('');
   const [editingInteraction, setEditingInteraction] = useState<Interaction | null>(null);
   const [editingTache, setEditingTache] = useState<Tache | null>(null);
-  const [iForm, setIForm] = useState({ type: 'Appel' as Interaction['type'], date_heure: '', duree: 0, resultat: '' as Interaction['resultat'], notes: '' });
+  const [iForm, setIForm] = useState({ type: 'Appel' as Interaction['type'], date_heure: '', duree: 0, resultat: '' as Interaction['resultat'], notes: '', qualite: null as number | null });
   const [tForm, setTForm] = useState({ titre: '', description: '', date_echeance: '', statut: 'En attente' as Tache['statut'] });
 
   useEffect(() => {
@@ -179,9 +182,32 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
     loadAll();
   };
 
+  const deleteContact = async () => {
+    if (!contact || !confirm(`Supprimer définitivement ${contact.prenom} ${contact.nom} ? Ses échanges, tâches et documents liés seront aussi supprimés.`)) return;
+    setActionError('');
+    const { error } = await supabase.from('contacts').delete().eq('id', contact.id);
+    if (error) { setActionError(`Suppression impossible : ${error.message}`); return; }
+    onBack();
+  };
+
+  const addToCallList = async () => {
+    if (!contact) return;
+    setActionError('');
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    const { data: existing } = await supabase.from('liste_appels').select('id').eq('user_id', user.id).eq('contact_id', contact.id).neq('statut', 'traite').maybeSingle();
+    if (!existing) {
+      const { data: maxRow } = await supabase.from('liste_appels').select('ordre').eq('user_id', user.id).order('ordre', { ascending: false }).limit(1).maybeSingle();
+      const { error } = await supabase.from('liste_appels').insert([{ user_id: user.id, contact_id: contact.id, ordre: (maxRow?.ordre ?? -1) + 1, notes_prep: '', statut: 'en_attente' }]);
+      if (error) { setActionError(`Ajout impossible : ${error.message}`); return; }
+    }
+    setCallListState('added');
+    setTimeout(() => setCallListState('idle'), 2500);
+  };
+
   const openEditInteraction = (i: Interaction) => {
     setEditingInteraction(i);
-    setIForm({ type: i.type, date_heure: toZonedDateTimeInput(i.date_heure, timezone), duree: i.duree || 0, resultat: i.resultat || '', notes: i.notes || '' });
+    setIForm({ type: i.type, date_heure: toZonedDateTimeInput(i.date_heure, timezone), duree: i.duree || 0, resultat: i.resultat || '', notes: i.notes || '', qualite: i.qualite ?? null });
   };
 
   const saveInteraction = async () => {
@@ -197,6 +223,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
       p_notes: iForm.notes,
     });
     if (error) return;
+    await supabase.from('interactions').update({ qualite: iForm.qualite }).eq('id', editingInteraction.id);
     setEditingInteraction(null);
     loadAll();
   };
@@ -291,16 +318,16 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
       </button>
 
       {/* Hero card */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm mb-6">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm mb-6">
         {/* Banner */}
-        <div className="h-28 bg-gradient-to-r from-slate-800 to-slate-700 rounded-t-2xl" />
+        <div className="h-28 bg-slate-900 rounded-t-2xl" />
 
         {/* Content below banner — avatar overlaps via negative margin on wrapper */}
         <div className="px-4 pb-5 sm:px-6 sm:pb-6">
           {/* Avatar + actions row */}
           <div className="flex flex-col items-start gap-3 -mt-10 sm:flex-row sm:justify-between">
-            <div className="w-20 h-20 rounded-2xl border-4 border-white bg-blue-600 flex items-center justify-center shadow-lg flex-shrink-0">
-              <span className="text-2xl font-bold text-white">{initials || '?'}</span>
+            <div className="w-20 h-20 rounded-xl border-4 border-white bg-blue-600 flex items-center justify-center shadow-sm flex-shrink-0">
+              <span className="text-2xl font-semibold text-white">{initials || '?'}</span>
             </div>
             <div className="flex w-full flex-wrap items-center gap-2 pt-0 sm:w-auto sm:justify-end sm:pt-12">
               <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${STATUT_COLORS[contact.statut]}`}>
@@ -311,7 +338,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
               </span>
               <button
                 onClick={() => setShowQuickModal(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors shadow-sm shadow-emerald-500/20"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors shadow-sm "
               >
                 <Phone className="w-3.5 h-3.5" />
                 Noter interaction
@@ -325,10 +352,26 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
               </button>
               {canModify && <button
                 onClick={() => onEdit(contact)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-semibold hover:bg-slate-800 transition-colors"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 Modifier
+              </button>}
+              {contact.telephone && <button
+                onClick={addToCallList}
+                className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                title="Ajouter à ma file d'appels"
+              >
+                <PhoneCall className="h-3.5 w-3.5" />
+                {callListState === 'added' ? 'Ajouté ✓' : "File d'appels"}
+              </button>}
+              {canDelete && <button
+                onClick={deleteContact}
+                className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
+                title="Supprimer ce contact"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Supprimer
               </button>}
               {canModify && contact.email && <button
                 onClick={toggleEmailOptOut}
@@ -341,9 +384,11 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
             </div>
           </div>
 
+          {actionError && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{actionError}</p>}
+
           {/* Name + company + sector */}
           <div className="mt-3">
-            <h1 className="text-2xl font-bold text-slate-900 leading-tight">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
               {contact.prenom} {contact.nom}
             </h1>
             {contact.entreprise && contact.entreprise !== `${contact.prenom} ${contact.nom}` && (
@@ -379,7 +424,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
               { value: fmtDate(contact.derniere_interaction, timezone), label: 'Dernière interaction', small: true },
             ].map(({ value, label, small }) => (
               <div key={label} className="px-5 first:pl-0 text-center">
-                <p className={`font-bold text-slate-900 ${small ? 'text-base' : 'text-2xl'}`}>{value}</p>
+                <p className={`font-semibold text-slate-900 ${small ? 'text-base' : 'text-2xl'}`}>{value}</p>
                 <p className="text-xs text-slate-500 mt-0.5 whitespace-nowrap">{label}</p>
               </div>
             ))}
@@ -414,10 +459,10 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
       {activeTab === 'apercu' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {sequenceEnrollments.length > 0 && (
-            <div className="lg:col-span-2 overflow-hidden rounded-2xl border border-violet-200 bg-white">
+            <div className="lg:col-span-2 overflow-hidden rounded-xl border border-violet-200 bg-white">
               <div className="flex items-center gap-2 border-b border-violet-100 bg-violet-50 px-5 py-3">
                 <Mail className="h-4 w-4 text-violet-600" />
-                <h3 className="font-bold text-violet-900">Suivi des séquences email</h3>
+                <h3 className="font-semibold text-violet-900">Suivi des séquences email</h3>
               </div>
               <div className="divide-y divide-slate-100">
                 {sequenceEnrollments.map(enrollment => {
@@ -435,8 +480,8 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
             </div>
           )}
           {/* Coordonnées */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6">
-            <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+          <div className="bg-white rounded-xl border border-slate-200 p-6">
+            <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
               <Phone className="w-4 h-4 text-blue-600" /> Coordonnées
             </h3>
             <div className="space-y-3">
@@ -487,9 +532,9 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
           </div>
 
           {/* Entreprise */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6">
+          <div className="bg-white rounded-xl border border-slate-200 p-6">
             <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+              <h3 className="font-semibold text-slate-900 flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-blue-600" /> Entreprise
               </h3>
               <SirenEnrichButton
@@ -524,7 +569,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
 
             {contact.notes_entreprise && (
               <div className="mt-4 pt-4 border-t border-slate-100">
-                <p className="text-xs text-slate-500 mb-2 font-semibold uppercase tracking-wide">Notes entreprise</p>
+                <p className="text-xs text-slate-500 mb-2 font-semibold ">Notes entreprise</p>
                 <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{contact.notes_entreprise}</p>
               </div>
             )}
@@ -532,8 +577,8 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
 
           {/* Réseaux sociaux */}
           {(contact.linkedin || contact.instagram || contact.facebook || contact.twitter) && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-6">
-              <h3 className="font-bold text-slate-900 mb-4">Réseaux sociaux</h3>
+            <div className="bg-white rounded-xl border border-slate-200 p-6">
+              <h3 className="font-semibold text-slate-900 mb-4">Réseaux sociaux</h3>
               <div className="flex flex-wrap gap-3">
                 {contact.linkedin && (
                   <a href={contact.linkedin.startsWith('http') ? contact.linkedin : `https://${contact.linkedin}`}
@@ -569,8 +614,8 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
 
           {/* Activité récente résumée */}
           {interactions.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-6">
-              <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+            <div className="bg-white rounded-xl border border-slate-200 p-6">
+              <h3 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-blue-600" /> Activité récente
               </h3>
               <div className="space-y-2">
@@ -581,6 +626,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
                       {i.notes && <p className="text-xs text-slate-600 truncate">{i.notes}</p>}
                       <p className="text-xs text-slate-400 mt-0.5">{fmtDateTime(i.date_heure, timezone)}</p>
                     </div>
+                    <MoodBadge value={i.qualite} />
                     {i.resultat && (
                       <span className={`text-xs px-1.5 py-0.5 rounded flex-shrink-0 ${RESULT_COLORS[i.resultat] || 'bg-slate-100 text-slate-600'}`}>
                         {i.resultat}
@@ -603,14 +649,14 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
       {activeTab === 'interactions' && (
         <div className="space-y-3">
           {interactions.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center">
+            <div className="bg-white rounded-xl border border-slate-200 p-16 text-center">
               <MessageCircle className="w-12 h-12 mx-auto mb-3 text-slate-200" />
               <p className="text-slate-400 font-medium">Aucune interaction enregistrée</p>
             </div>
           ) : interactions.map(i => {
             const author = profiles.find(profile => profile.id === i.user_id);
             return (
-            <div key={i.id} className="bg-white rounded-2xl border border-slate-200 hover:border-slate-300 transition-colors group">
+            <div key={i.id} className="bg-white rounded-xl border border-slate-200 hover:border-slate-300 transition-colors group">
               {editingInteraction?.id === i.id ? (
                 <div className="p-5 space-y-4">
                   <div className="flex flex-wrap gap-2">
@@ -631,6 +677,10 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
                     </div>
                   </div>
                   <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1.5">Qualité de l'échange</label>
+                    <MoodPicker value={iForm.qualite} onChange={q => setIForm(f => ({ ...f, qualite: q }))} size="sm" />
+                  </div>
+                  <div>
                     <label className="block text-xs font-semibold text-slate-500 mb-1">Résultat</label>
                     <select value={iForm.resultat} onChange={e => setIForm(f => ({ ...f, resultat: e.target.value as Interaction['resultat'] }))} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white">
                       <option value="">— Sélectionner —</option>
@@ -643,7 +693,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
                   </div>
                   <div className="flex gap-2">
                     <button onClick={() => setEditingInteraction(null)} className="flex-1 px-3 py-2 border border-slate-200 text-slate-600 rounded-xl text-sm hover:bg-slate-50 transition-colors">Annuler</button>
-                    <button onClick={saveInteraction} className="flex-1 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors">Enregistrer</button>
+                    <button onClick={saveInteraction} className="flex-1 px-3 py-2 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition-colors">Enregistrer</button>
                   </div>
                 </div>
               ) : (
@@ -654,6 +704,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
                       {i.resultat && (
                         <span className={`text-xs px-2 py-0.5 rounded-lg ${RESULT_COLORS[i.resultat] || 'bg-slate-100 text-slate-600'}`}>{i.resultat}</span>
                       )}
+                      <MoodBadge value={i.qualite} />
                       {i.duree > 0 && (
                         <span className="text-xs text-slate-400 flex items-center gap-1">
                           <Clock className="w-3 h-3" /> {i.duree} min
@@ -690,14 +741,14 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
       {activeTab === 'taches' && (
         <div className="space-y-3">
           {taches.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center">
+            <div className="bg-white rounded-xl border border-slate-200 p-16 text-center">
               <CheckSquare className="w-12 h-12 mx-auto mb-3 text-slate-200" />
               <p className="text-slate-400 font-medium">Aucune tâche</p>
             </div>
           ) : taches.map(t => {
             const overdue = t.date_echeance && new Date(t.date_echeance) < new Date() && t.statut === 'En attente';
             return (
-              <div key={t.id} className={`bg-white rounded-2xl border transition-colors group ${
+              <div key={t.id} className={`bg-white rounded-xl border transition-colors group ${
                 t.statut === 'Terminé' ? 'border-slate-100 opacity-60' : overdue ? 'border-red-200' : 'border-slate-200'
               }`}>
                 {editingTache?.id === t.id ? (
@@ -728,7 +779,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
                     </div>
                     <div className="flex gap-2 pt-1">
                       <button onClick={() => setEditingTache(null)} className="flex-1 px-3 py-2 border border-slate-200 text-slate-600 rounded-xl text-sm hover:bg-slate-50 transition-colors">Annuler</button>
-                      <button onClick={saveTache} className="flex-1 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors">Enregistrer</button>
+                      <button onClick={saveTache} className="flex-1 px-3 py-2 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition-colors">Enregistrer</button>
                     </div>
                   </div>
                 ) : (
@@ -784,7 +835,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
             onDragLeave={() => setDraggingPdf(false)}
             onDrop={e => { e.preventDefault(); setDraggingPdf(false); const f = e.dataTransfer.files[0]; if (f) handleFileUpload(f); }}
             onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition-all ${
+            className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-all ${
               draggingPdf ? 'border-blue-400 bg-blue-50 scale-[1.01]' : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'
             }`}
           >
@@ -811,14 +862,14 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
 
           {/* Document list */}
           {documents.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
+            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center">
               <FileText className="w-12 h-12 mx-auto mb-3 text-slate-200" />
               <p className="text-slate-400 font-medium">Aucun document</p>
             </div>
           ) : (
             <div className="space-y-3">
               {documents.map(doc => (
-                <div key={doc.id} className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-4 hover:border-slate-300 transition-colors">
+                <div key={doc.id} className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4 hover:border-slate-300 transition-colors">
                   <div className="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center flex-shrink-0">
                     <FileText className="w-5 h-5 text-red-500" />
                   </div>
@@ -864,7 +915,7 @@ export default function ContactDetail({ contactId, onBack, onEdit, timezone: req
 
           {/* Inline PDF viewer */}
           {pdfUrl && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
               <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-red-500" />

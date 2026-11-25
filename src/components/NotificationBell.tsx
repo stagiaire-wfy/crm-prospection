@@ -76,14 +76,14 @@ export default function NotificationBell({ onNavigate }: Props) {
       >
         <Bell className={`w-5 h-5 ${count > 0 ? 'text-amber-500' : 'text-slate-500'}`} />
         {count > 0 && (
-          <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center leading-none">
+          <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-semibold rounded-full flex items-center justify-center leading-none">
             {count > 9 ? '9+' : count}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="fixed left-3 right-3 top-16 z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
+        <div className="fixed left-3 right-3 top-16 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-slate-600" />
@@ -108,7 +108,7 @@ export default function NotificationBell({ onNavigate }: Props) {
                   <div className="flex items-start gap-3">
                     <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-amber-500 text-white"><Bot className="h-4 w-4" /></div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5"><p className="truncate text-sm font-semibold text-slate-900">Reformulation IA impossible</p><span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">MAIL ENVOYÉ</span></div>
+                      <div className="flex flex-wrap items-center gap-1.5"><p className="truncate text-sm font-semibold text-slate-900">Reformulation IA impossible</p><span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700">MAIL ENVOYÉ</span></div>
                       <p className="mt-0.5 truncate text-xs font-medium text-slate-700">{contactName} · {warning.email_sequences?.titre || warning.subject || 'Séquence'}</p>
                       <p className="mt-1 line-clamp-3 text-[10px] leading-relaxed text-amber-800">{warning.ai_warning}</p>
                       {warning.ai_model && <p className="mt-1 text-[9px] font-semibold text-amber-600">Modèle : {warning.ai_model}</p>}
@@ -119,13 +119,13 @@ export default function NotificationBell({ onNavigate }: Props) {
               })}
               {alerts.map(alert => (
                 <div key={alert.id} className={`px-4 py-3 flex items-start gap-3 hover:bg-slate-50 transition-colors ${alert.isToday ? 'bg-amber-50/50' : alert.isPast ? 'bg-red-50/30' : ''}`}>
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 mt-0.5 ${alert.isPast && !alert.isToday ? 'bg-red-400' : 'bg-amber-400'}`}>
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 mt-0.5 ${alert.isPast && !alert.isToday ? 'bg-red-400' : 'bg-amber-400'}`}>
                     {alert.contact.prenom?.[0]?.toUpperCase()}{alert.contact.nom?.[0]?.toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
                       <p className="text-sm font-semibold text-slate-900 truncate">{alert.contact.prenom} {alert.contact.nom}</p>
-                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-bold flex-shrink-0 ${alert.isToday ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0 ${alert.isToday ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
                         {alert.label}
                       </span>
                     </div>
@@ -149,7 +149,7 @@ export default function NotificationBell({ onNavigate }: Props) {
 
           <div className="grid gap-2 border-t border-slate-100 px-4 py-3">
             {aiWarnings.length > 0 && <button onClick={() => { sessionStorage.setItem('crm_admin_tab', 'sequences'); onNavigate('administration'); setOpen(false); }} className="flex w-full items-center justify-center gap-2 text-sm font-semibold text-violet-600 hover:text-violet-700">Voir le journal des emails<ChevronRight className="h-4 w-4" /></button>}
-            {alerts.length > 0 && <button onClick={() => { onNavigate('taches'); setOpen(false); }} className="flex w-full items-center justify-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700">Voir toutes les relances<ChevronRight className="h-4 w-4" /></button>}
+            {alerts.length > 0 && <button onClick={() => { onNavigate('relances'); setOpen(false); }} className="flex w-full items-center justify-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-700">Voir toutes les relances<ChevronRight className="h-4 w-4" /></button>}
           </div>
         </div>
       )}

@@ -75,6 +75,7 @@ export type Interaction = {
   duree: number;
   resultat: 'Pas de réponse' | 'Répondu' | 'Intéressé' | 'Non intéressé' | 'Relance' | 'Envoyé' | '';
   notes: string;
+  qualite?: number | null;
   created_at: string;
   user_id: string;
 };

@@ -4,6 +4,7 @@ import { CircleMarker, MapContainer, TileLayer, useMap } from 'react-leaflet';
 import type { Map as LeafletMap } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabase';
+import { geocodeAddress } from '../lib/geocode';
 import type { Contact } from '../types/database';
 
 const SECTEUR_COLORS: Record<string, string> = {
@@ -35,20 +36,6 @@ const DEFAULT_ZOOM = 6;
 
 function getSecteurColor(secteur: string): string {
   return SECTEUR_COLORS[secteur] || DEFAULT_COLOR;
-}
-
-async function geocodeAddress(contact: Contact): Promise<{ latitude: number; longitude: number } | null> {
-  const parts = [contact.adresse, contact.code_postal, contact.ville, contact.pays].filter(Boolean).join(', ');
-  if (!parts.trim()) return null;
-  try {
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(parts)}&format=json&limit=1`;
-    const resp = await fetch(url, { headers: { 'Accept-Language': 'fr' } });
-    const data = await resp.json();
-    if (data && data[0]) {
-      return { latitude: parseFloat(data[0].lat), longitude: parseFloat(data[0].lon) };
-    }
-  } catch {}
-  return null;
 }
 
 type Props = {
@@ -242,7 +229,7 @@ export default function ContactMap({ contacts, onContactsUpdated }: Props) {
                         }`}
                       >
                         <div
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0 mt-0.5"
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 mt-0.5"
                           style={{ background: color }}
                         >
                           {contact.prenom[0]}{contact.nom[0]}
@@ -283,7 +270,7 @@ export default function ContactMap({ contacts, onContactsUpdated }: Props) {
 
           {secteurs.length > 0 && (
             <div className="border-t border-slate-100 p-3">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Secteurs</p>
+              <p className="text-xs font-semibold text-slate-500 mb-2">Secteurs</p>
               <div className="flex flex-wrap gap-1.5">
                 {secteurs.filter(s => contactsWithCoords.some(c => c.secteur_activite === s)).map(s => (
                   <button
@@ -349,18 +336,18 @@ export default function ContactMap({ contacts, onContactsUpdated }: Props) {
 
           <button
             onClick={resetView}
-            className="absolute top-3 right-3 w-9 h-9 bg-white rounded-lg shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors z-[1000]"
+            className="absolute top-3 right-3 w-9 h-9 bg-white rounded-lg shadow-sm border border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors z-[1000]"
             title="Réinitialiser la vue"
           >
             <RotateCcw className="w-4 h-4 text-slate-700" />
           </button>
 
           {selectedContact && (
-            <div className="absolute bottom-6 left-4 right-4 sm:left-auto sm:right-14 sm:w-72 bg-white rounded-xl shadow-2xl border border-slate-100 p-4 z-[1000]">
+            <div className="absolute bottom-6 left-4 right-4 sm:left-auto sm:right-14 sm:w-72 bg-white rounded-xl shadow-sm border border-slate-100 p-4 z-[1000]">
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div className="flex items-center gap-3">
                   <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold text-sm flex-shrink-0"
                     style={{ background: getSecteurColor(selectedContact.secteur_activite) }}
                   >
                     {selectedContact.prenom[0]}{selectedContact.nom[0]}

@@ -110,9 +110,9 @@ export default function AiEnrichModal({ contact, onClose, onApplied }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-sm max-w-lg w-full max-h-[90vh] overflow-y-auto">
         <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl">
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-blue-600" /> Enrichir via IA
           </h2>
           <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
@@ -157,7 +157,7 @@ export default function AiEnrichModal({ contact, onClose, onApplied }: Props) {
               )}
               <div className="flex items-center justify-between">
                 <p className="text-xs text-slate-500">Fiabilité estimée par l'IA</p>
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                   result.confidence >= 0.7 ? 'bg-emerald-100 text-emerald-700' :
                   result.confidence >= 0.4 ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'
                 }`}>
@@ -195,10 +195,10 @@ export default function AiEnrichModal({ contact, onClose, onApplied }: Props) {
                         className="mt-1"
                       />
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                        <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
                           {FIELD_LABELS[key]}
                           {isPhone && hasNew && (
-                            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold normal-case ${
+                            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold normal-case ${
                               foundIsMobile ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
                             }`}>
                               {foundIsMobile ? 'Portable' : 'Fixe'}
@@ -225,7 +225,7 @@ export default function AiEnrichModal({ contact, onClose, onApplied }: Props) {
 
               {result.sources.length > 0 && (
                 <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Sources</p>
+                  <p className="text-xs font-semibold text-slate-500 mb-1.5">Sources</p>
                   <ul className="space-y-1">
                     {result.sources.map((url, i) => (
                       <li key={i}>
@@ -246,7 +246,7 @@ export default function AiEnrichModal({ contact, onClose, onApplied }: Props) {
                 <button
                   onClick={handleApply}
                   disabled={selected.size === 0 || saving}
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-40 flex items-center justify-center gap-1.5"
+                  className="flex-1 px-4 py-2 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition-colors disabled:opacity-40 flex items-center justify-center gap-1.5"
                 >
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                   Appliquer ({selected.size})

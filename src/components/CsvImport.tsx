@@ -452,7 +452,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-xl shadow-sm w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
 
         {/* Header */}
         <div className="px-4 py-4 sm:px-6 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
@@ -461,7 +461,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
               <FileSpreadsheet className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h2 className="font-bold text-slate-900">Importer des contacts CSV</h2>
+              <h2 className="font-semibold text-slate-900">Importer des contacts CSV</h2>
               <p className="text-xs text-slate-500">
                 {step === 'drop' && 'Glissez votre fichier ou cliquez pour parcourir'}
                 {step === 'mapping' && `${rows.length} contacts détectés — vérifiez la correspondance des colonnes`}
@@ -498,7 +498,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
               <button
                 type="button"
                 onClick={() => downloadCsvTemplate(brand.code)}
-                className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-700 transition-colors hover:bg-blue-100"
+                className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-100"
               >
                 <Download className="h-4 w-4" />
                 Télécharger le modèle CSV avec toutes les colonnes
@@ -508,7 +508,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                 onDragLeave={() => setDragging(false)}
                 onDrop={onDrop}
                 onClick={() => fileRef.current?.click()}
-                className={`border-2 border-dashed rounded-2xl p-16 text-center cursor-pointer transition-all ${
+                className={`border-2 border-dashed rounded-xl p-16 text-center cursor-pointer transition-all ${
                   dragging ? 'border-blue-400 bg-blue-50 scale-[1.01]' : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'
                 }`}
               >
@@ -521,7 +521,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                 <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
               </div>
               <div className="mt-6 bg-slate-50 rounded-xl p-4 border border-slate-200">
-                <p className="text-xs font-bold text-slate-600 mb-2 uppercase tracking-wide">Colonnes reconnues automatiquement</p>
+                <p className="text-xs font-semibold text-slate-600 mb-2 ">Colonnes reconnues automatiquement</p>
                 <div className="flex flex-wrap gap-1.5">
                   {CRM_FIELDS.filter(f => f.key !== '_ignore').map(f => (
                     <span key={f.key} className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs text-slate-600">{f.label}</span>
@@ -550,7 +550,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                     <div key={header} className={`border rounded-xl p-3 ${isIgnored ? 'border-slate-100 bg-slate-50 opacity-60' : 'border-slate-200 bg-white'}`}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-700 truncate">{header}</p>
+                          <p className="text-xs font-semibold text-slate-700 truncate">{header}</p>
                           {sample && <p className="text-xs text-slate-400 truncate">{sample}</p>}
                         </div>
                         <ArrowRight className="w-3.5 h-3.5 text-slate-300 flex-shrink-0" />
@@ -586,7 +586,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                 <button
                   onClick={() => setStep('preview')}
                   disabled={!hasIdentifier}
-                  className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex-1 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Aperçu ({rows.length} contacts)
                 </button>
@@ -631,7 +631,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
               <div className="flex gap-3">
                 <button onClick={() => setStep('mapping')} className="px-4 py-2.5 border border-slate-200 text-slate-600 rounded-xl text-sm font-medium hover:bg-slate-50">Retour</button>
-                <button onClick={() => void analyzeAndImport()} className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 shadow-sm">
+                <button onClick={() => void analyzeAndImport()} className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 shadow-sm">
                   Analyser puis importer {rows.length} contacts
                 </button>
               </div>
@@ -654,7 +654,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
                   <div>
-                    <p className="font-bold text-amber-900">{duplicateIssues.length} doublon(s) potentiel(s) détecté(s)</p>
+                    <p className="font-semibold text-amber-900">{duplicateIssues.length} doublon(s) potentiel(s) détecté(s)</p>
                     <p className="mt-1 text-sm text-amber-700">Choisissez une action pour chaque ligne. Les contacts sans correspondance seront ajoutés normalement.</p>
                   </div>
                 </div>
@@ -662,10 +662,10 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
               <div className="flex flex-wrap gap-2">
                 <span className="self-center text-xs font-semibold text-slate-500">Appliquer à tous :</span>
-                <button onClick={() => applyDecisionToAll('merge')} disabled={!canModify && hasDatabaseDuplicates} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">Fusionner</button>
-                <button onClick={() => applyDecisionToAll('replace')} disabled={!canModify && hasDatabaseDuplicates} className="rounded-lg border border-orange-200 px-3 py-1.5 text-xs font-bold text-orange-700 disabled:cursor-not-allowed disabled:opacity-40">Remplacer</button>
-                <button onClick={() => applyDecisionToAll('keep_both')} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-700">Ajouter distinctement</button>
-                <button onClick={() => applyDecisionToAll('skip')} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600">Ne pas ajouter</button>
+                <button onClick={() => applyDecisionToAll('merge')} disabled={!canModify && hasDatabaseDuplicates} className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">Fusionner</button>
+                <button onClick={() => applyDecisionToAll('replace')} disabled={!canModify && hasDatabaseDuplicates} className="rounded-lg border border-orange-200 px-3 py-1.5 text-xs font-semibold text-orange-700 disabled:cursor-not-allowed disabled:opacity-40">Remplacer</button>
+                <button onClick={() => applyDecisionToAll('keep_both')} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700">Ajouter distinctement</button>
+                <button onClick={() => applyDecisionToAll('skip')} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600">Ne pas ajouter</button>
               </div>
 
               {!canModify && hasDatabaseDuplicates && (
@@ -680,16 +680,16 @@ export default function CsvImport({ onClose, onImported }: Props) {
                   const existing = candidate?.existing_contact || issue.csvTarget?.payload;
                   const displayedCriteria = candidate?.match_types || issue.matchTypes;
                   return (
-                    <div key={issue.incoming.index} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                    <div key={issue.incoming.index} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3">
-                        <p className="text-sm font-bold text-slate-800">Ligne CSV {issue.incoming.rowNumber} · {incoming.entreprise || [incoming.prenom, incoming.nom].filter(Boolean).join(' ') || 'Sans nom'}</p>
+                        <p className="text-sm font-semibold text-slate-800">Ligne CSV {issue.incoming.rowNumber} · {incoming.entreprise || [incoming.prenom, incoming.nom].filter(Boolean).join(' ') || 'Sans nom'}</p>
                         <div className="flex flex-wrap gap-1.5">
-                          {displayedCriteria.map(type => <span key={type} className="rounded-full bg-violet-100 px-2 py-1 text-[11px] font-bold text-violet-700">{criterionLabels[type]}</span>)}
+                          {displayedCriteria.map(type => <span key={type} className="rounded-full bg-violet-100 px-2 py-1 text-[11px] font-semibold text-violet-700">{criterionLabels[type]}</span>)}
                         </div>
                       </div>
                       <div className="grid gap-3 p-4 md:grid-cols-2">
                         <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-xs leading-5 text-slate-700">
-                          <p className="mb-1 font-bold text-blue-800">Données du CSV</p>
+                          <p className="mb-1 font-semibold text-blue-800">Données du CSV</p>
                           <p><strong>Entreprise :</strong> {incoming.entreprise || '—'}</p>
                           <p><strong>Contact :</strong> {[incoming.prenom, incoming.nom].filter(Boolean).join(' ') || '—'}</p>
                           <p><strong>Email :</strong> {incoming.email || '—'}</p>
@@ -697,7 +697,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
                           <p><strong>Notes :</strong> {incoming.notes_entreprise || '—'}</p>
                         </div>
                         <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-xs leading-5 text-slate-700">
-                          <p className="mb-1 font-bold text-amber-800">{issue.csvTarget ? `Autre ligne du CSV (ligne ${issue.csvTarget.rowNumber})` : 'Fiche déjà présente'}</p>
+                          <p className="mb-1 font-semibold text-amber-800">{issue.csvTarget ? `Autre ligne du CSV (ligne ${issue.csvTarget.rowNumber})` : 'Fiche déjà présente'}</p>
                           {issue.candidates.length > 1 && (
                             <select value={selectedId} onChange={event => setSelectedCandidates(current => ({ ...current, [issue.incoming.index]: event.target.value }))} className="mb-2 w-full rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-xs">
                               {issue.candidates.map(item => <option key={item.contact_id} value={item.contact_id}>{item.existing_contact.entreprise || `${item.existing_contact.prenom} ${item.existing_contact.nom}`} · {item.match_types.length} critère(s)</option>)}
@@ -712,19 +712,19 @@ export default function CsvImport({ onClose, onImported }: Props) {
                       </div>
                       <div className="grid gap-2 border-t border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-4">
                         <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'merge' }))} disabled={!canModify && !issue.csvTarget}
-                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${decisions[issue.incoming.index] === 'merge' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'}`}>
+                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${decisions[issue.incoming.index] === 'merge' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'}`}>
                           <GitMerge className="h-4 w-4" />Fusionner les éléments manquants
                         </button>
                         <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'replace' }))} disabled={!canModify && !issue.csvTarget}
-                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${decisions[issue.incoming.index] === 'replace' ? 'border-orange-600 bg-orange-600 text-white' : 'border-orange-200 text-orange-700 hover:bg-orange-50'}`}>
+                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${decisions[issue.incoming.index] === 'replace' ? 'border-orange-600 bg-orange-600 text-white' : 'border-orange-200 text-orange-700 hover:bg-orange-50'}`}>
                           <RefreshCw className="h-4 w-4" />Remplacer par le CSV
                         </button>
                         <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'keep_both' }))}
-                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${decisions[issue.incoming.index] === 'keep_both' ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-200 text-blue-700 hover:bg-blue-50'}`}>
+                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold ${decisions[issue.incoming.index] === 'keep_both' ? 'border-blue-600 bg-blue-600 text-white' : 'border-blue-200 text-blue-700 hover:bg-blue-50'}`}>
                           <PlusCircle className="h-4 w-4" />Ajouter comme contact distinct
                         </button>
                         <button onClick={() => setDecisions(current => ({ ...current, [issue.incoming.index]: 'skip' }))}
-                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${decisions[issue.incoming.index] === 'skip' ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold ${decisions[issue.incoming.index] === 'skip' ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
                           <Ban className="h-4 w-4" />Ne pas ajouter
                         </button>
                       </div>
@@ -735,7 +735,7 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
               <div className="sticky bottom-0 flex gap-3 border-t border-slate-100 bg-white pt-4">
                 <button onClick={() => setStep('preview')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">Retour</button>
-                <button onClick={() => void confirmDuplicateChoices()} disabled={!allDuplicatesResolved} className="flex-1 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
+                <button onClick={() => void confirmDuplicateChoices()} disabled={!allDuplicatesResolved} className="flex-1 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40">
                   Confirmer les choix et terminer l’import
                 </button>
               </div>
@@ -754,11 +754,11 @@ export default function CsvImport({ onClose, onImported }: Props) {
           {/* ── STEP: DONE ── */}
           {step === 'done' && (
             <div className="p-8 space-y-5">
-              <div className={`rounded-2xl p-6 text-center ${result.success > 0 ? 'bg-emerald-50 border border-emerald-200' : 'bg-red-50 border border-red-200'}`}>
+              <div className={`rounded-xl p-6 text-center ${result.success > 0 ? 'bg-emerald-50 border border-emerald-200' : 'bg-red-50 border border-red-200'}`}>
                 <div className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3 ${result.success > 0 ? 'bg-emerald-100' : 'bg-red-100'}`}>
                   <Check className={`w-7 h-7 ${result.success > 0 ? 'text-emerald-600' : 'text-red-600'}`} />
                 </div>
-                <p className={`text-2xl font-bold mb-1 ${result.success > 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                <p className={`text-2xl font-semibold mb-1 ${result.success > 0 ? 'text-emerald-700' : 'text-red-700'}`}>
                   {result.success} contact{result.success > 1 ? 's' : ''} traité{result.success > 1 ? 's' : ''}
                 </p>
                 {result.errors.length > 0 && (
@@ -775,14 +775,14 @@ export default function CsvImport({ onClose, onImported }: Props) {
 
               {result.errors.length > 0 && (
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 max-h-40 overflow-y-auto">
-                  <p className="text-xs font-bold text-amber-700 uppercase tracking-wide mb-2">Erreurs</p>
+                  <p className="text-xs font-semibold text-amber-700 mb-2">Erreurs</p>
                   {result.errors.map((e, i) => (
                     <p key={i} className="text-xs text-amber-700 mb-1">Ligne {e.row} : {e.msg}</p>
                   ))}
                 </div>
               )}
 
-              <button onClick={onClose} className="w-full px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700">
+              <button onClick={onClose} className="w-full px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800">
                 Fermer et voir les contacts
               </button>
             </div>

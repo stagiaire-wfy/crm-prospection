@@ -11,6 +11,10 @@ body,
 
 body {
   overflow-x: hidden;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  background: #f9f9f9;
+  color: #171717;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -33,3 +37,17 @@ textarea {
     touch-action: manipulation;
   }
 }
+
+/* Utilitaires hérités de Crm-wfy, aplatis pour la nouvelle identité (blanc, bordures fines, accent vert). */
+@layer components {
+  .gradient-bg { background: #f4f4f4; }
+  .gradient-bg-light { background: #f9f9f9; }
+  .card-hover { @apply transition-shadow duration-150 hover:shadow-md; }
+  .input-focus { @apply focus:ring-2 focus:ring-slate-300 focus:border-transparent; }
+}
+
+/* Cartes : fond OpenStreetMap adouci (gris clair) pour rester sobre ; les marqueurs gardent leurs couleurs. */
+.map-tiles-soft { filter: grayscale(0.85) contrast(0.92) brightness(1.06); }
+
+/* Textes mixtes français / hébreu : chaque bloc de texte prend le sens de lecture de sa première lettre. */
+td, th, li, h1, h2, h3, h4, p, label, input, textarea, dd, dt { unicode-bidi: plaintext; }

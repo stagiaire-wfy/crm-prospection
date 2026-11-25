@@ -1,421 +1,170 @@
-import { useEffect, useState, useRef } from 'react';
-import { Phone, Mail, MessageCircle, TrendingUp, Target, Calendar, CheckSquare, ChevronDown, Globe } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bell, Calendar, Mail, MessageCircle, Phone, Plus, type LucideIcon } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import type { Contact, Tache } from '../types/database';
+import AdminOverview from '../components/AdminOverview';
+import GrowthOverview from '../components/GrowthOverview';
+import KpiCard from '../components/KpiCard';
+import { KPIS, fetchKpiData, type Data } from '../lib/kpis';
 
-type Stats = {
-  appelsAujourdhui: number;
-  messagesAujourdhui: number;
-  reponsesAujourdhui: number;
-  tauxConversion: number;
-  objectifAppels: number;
-  objectifMessages: number;
-};
+type Task = { id: string; titre: string; date_echeance: string | null; contacts: { prenom: string; nom: string } | null };
+type Activity = { id: string; type: string; resultat: string | null; date_heure: string; contacts: { prenom: string; nom: string } | null };
+type Goals = { appels: number; messages: number; objAppels: number; objMessages: number; reponses: number; total: number };
 
-type RecentActivity = {
-  type: string;
-  contact: string;
-  time: string;
-  result: string;
-};
+const ICONS: Record<string, LucideIcon> = { Appel: Phone, Email: Mail, WhatsApp: MessageCircle, SMS: MessageCircle };
+const MESSAGE_TYPES = ['Email', 'WhatsApp', 'SMS'];
+const hello = () => { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour'; };
 
-export default function Dashboard() {
-  const [stats, setStats] = useState<Stats>({
-    appelsAujourdhui: 0,
-    messagesAujourdhui: 0,
-    reponsesAujourdhui: 0,
-    tauxConversion: 0,
-    objectifAppels: 50,
-    objectifMessages: 30,
-  });
-  const [recentActivities, setRecentActivities] = useState<RecentActivity[]>([]);
-  const [tachesEnAttente, setTachesEnAttente] = useState<(Tache & { contacts?: Contact | null })[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filterPays, setFilterPays] = useState<string>('');
-  const [contactsByPays, setContactsByPays] = useState<Record<string, number>>({});
-  const [paysDropdownOpen, setPaysDropdownOpen] = useState(false);
-  const paysDropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    loadDashboardData();
-  }, [filterPays]);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (paysDropdownRef.current && !paysDropdownRef.current.contains(e.target as Node)) {
-        setPaysDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const loadDashboardData = async () => {
-    try {
-      const aujourdhui = new Date();
-      aujourdhui.setHours(0, 0, 0, 0);
-      const demain = new Date(aujourdhui);
-      demain.setDate(demain.getDate() + 1);
-
-      let interactionsQuery = supabase
-        .from('interactions')
-        .select('*, contacts(prenom, nom, pays)')
-        .gte('date_heure', aujourdhui.toISOString())
-        .lt('date_heure', demain.toISOString());
-
-      if (filterPays) {
-        interactionsQuery = interactionsQuery.eq('contacts.pays', filterPays);
-      }
-
-      const { data: interactions } = await interactionsQuery.order('date_heure', { ascending: false });
-
-      const { data: allContacts } = await supabase
-        .from('contacts')
-        .select('pays');
-
-      if (allContacts) {
-        const counts: Record<string, number> = {};
-        allContacts.forEach(c => {
-          if (c.pays) counts[c.pays] = (counts[c.pays] || 0) + 1;
-        });
-        setContactsByPays(counts);
-      }
-
-      const { data: taches } = await supabase
-        .from('taches')
-        .select('*, contacts(*)')
-        .eq('statut', 'En attente')
-        .order('date_echeance', { ascending: true })
-        .limit(5);
-
-      if (taches) {
-        setTachesEnAttente(taches);
-      }
-
-      const { data: { user } } = await supabase.auth.getUser();
-      const objectifQuery = supabase
-        .from('objectifs')
-        .select('*')
-        .eq('date', aujourdhui.toISOString().split('T')[0]);
-      const { data: objectif } = user
-        ? await objectifQuery.eq('user_id', user.id).maybeSingle()
-        : { data: null };
-
-      if (interactions) {
-        const appels = interactions.filter(i => i.type === 'Appel').length;
-        const messages = interactions.filter(i =>
-          i.type === 'Email' || i.type === 'WhatsApp' || i.type === 'SMS'
-        ).length;
-        const reponses = interactions.filter(i =>
-          i.resultat === 'Répondu' || i.resultat === 'Intéressé'
-        ).length;
-
-        const taux = interactions.length > 0
-          ? Math.round((reponses / interactions.length) * 100)
-          : 0;
-
-        setStats({
-          appelsAujourdhui: appels,
-          messagesAujourdhui: messages,
-          reponsesAujourdhui: reponses,
-          tauxConversion: taux,
-          objectifAppels: objectif?.appels_objectif || 50,
-          objectifMessages: objectif?.messages_objectif || 30,
-        });
-
-        const activities: RecentActivity[] = interactions.slice(0, 5).map(i => ({
-          type: i.type,
-          contact: (i.contacts as any)?.prenom + ' ' + (i.contacts as any)?.nom || 'Inconnu',
-          time: new Date(i.date_heure).toLocaleTimeString('fr-FR', {
-            hour: '2-digit',
-            minute: '2-digit'
-          }),
-          result: i.resultat || 'En cours',
-        }));
-        setRecentActivities(activities);
-      }
-    } catch (error) {
-      console.error('Erreur:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const progressAppels = Math.min((stats.appelsAujourdhui / stats.objectifAppels) * 100, 100);
-  const progressMessages = Math.min((stats.messagesAujourdhui / stats.objectifMessages) * 100, 100);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-slate-500">Chargement...</div>
-      </div>
-    );
-  }
-
-  const PAYS_FLAGS: Record<string, string> = {
-    'France': '🇫🇷',
-    'Israël': '🇮🇱',
-  };
-
-  const getPaysFlag = (pays: string) => PAYS_FLAGS[pays] || '🌍';
-
-  const paysOptions = Object.keys(contactsByPays).sort();
+function Section({ title, action, children }: { title: string; action?: { label: string; onClick: () => void }; children: React.ReactNode }) {
   return (
-    <div className="space-y-8">
-      <div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Tableau de bord</h1>
-            <p className="text-slate-600 mt-2">Vue d'ensemble de votre activité aujourd'hui</p>
-          </div>
-          <div className="relative" ref={paysDropdownRef}>
-            <button
-              onClick={() => setPaysDropdownOpen(o => !o)}
-              className="flex w-full items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm min-w-40 sm:w-auto"
-            >
-              {filterPays ? (
-                <>
-                  <span>{getPaysFlag(filterPays)}</span>
-                  <span className="flex-1 text-left">{filterPays}</span>
-                </>
-              ) : (
-                <>
-                  <Globe className="w-4 h-4 text-slate-400" />
-                  <span className="flex-1 text-left">Tous les pays</span>
-                </>
-              )}
-              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${paysDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {paysDropdownOpen && (
-              <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
-                <button
-                  onClick={() => { setFilterPays(''); setPaysDropdownOpen(false); }}
-                  className={`w-full text-left flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                    filterPays === '' ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <Globe className="w-4 h-4 text-slate-400" />
-                  <span className="flex-1">Tous les pays</span>
-                  <span className="text-xs text-slate-400">{Object.values(contactsByPays).reduce((a, b) => a + b, 0)}</span>
-                </button>
-                <div className="border-t border-slate-100" />
-                {paysOptions.map(pays => (
-                  <button
-                    key={pays}
-                    onClick={() => { setFilterPays(pays); setPaysDropdownOpen(false); }}
-                    className={`w-full text-left flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                      filterPays === pays ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{getPaysFlag(pays)}</span>
-                    <span className="flex-1">{pays}</span>
-                    <span className="text-xs text-slate-400">{contactsByPays[pays]}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+    <section className="rounded-xl border border-slate-200 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+        <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+        {action && <button onClick={action.onClick} className="text-xs font-medium text-slate-500 hover:text-slate-900">{action.label}</button>}
       </div>
+      {children}
+    </section>
+  );
+}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard
-          icon={Phone}
-          label="Appels aujourd'hui"
-          value={stats.appelsAujourdhui}
-          color="blue"
-        />
-        <StatCard
-          icon={MessageCircle}
-          label="Messages envoyés"
-          value={stats.messagesAujourdhui}
-          color="green"
-        />
-        <StatCard
-          icon={Mail}
-          label="Réponses reçues"
-          value={stats.reponsesAujourdhui}
-          color="purple"
-        />
-        <StatCard
-          icon={TrendingUp}
-          label="Taux de conversion"
-          value={`${stats.tauxConversion}%`}
-          color="orange"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <Target className="w-6 h-6 text-blue-600" />
-            <h2 className="text-xl font-semibold text-slate-900">Objectifs du jour</h2>
-          </div>
-
-          <div className="space-y-6">
-            <div>
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-sm font-medium text-slate-700">Appels</span>
-                <span className="text-sm font-bold text-slate-900">
-                  {stats.appelsAujourdhui} / {stats.objectifAppels}
-                </span>
-              </div>
-              <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                <div
-                  className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${progressAppels}%` }}
-                />
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                {progressAppels >= 100 ? 'Objectif atteint!' : `${Math.round(progressAppels)}% complété`}
-              </p>
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-sm font-medium text-slate-700">Messages</span>
-                <span className="text-sm font-bold text-slate-900">
-                  {stats.messagesAujourdhui} / {stats.objectifMessages}
-                </span>
-              </div>
-              <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                <div
-                  className="bg-green-600 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${progressMessages}%` }}
-                />
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                {progressMessages >= 100 ? 'Objectif atteint!' : `${Math.round(progressMessages)}% complété`}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <Calendar className="w-6 h-6 text-green-600" />
-            <h2 className="text-xl font-semibold text-slate-900">Activité récente</h2>
-          </div>
-
-          {recentActivities.length === 0 ? (
-            <p className="text-slate-500 text-center py-8">Aucune activité aujourd'hui</p>
-          ) : (
-            <div className="space-y-3">
-              {recentActivities.map((activity, index) => (
-                <div
-                  key={index}
-                  className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors"
-                >
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                    activity.type === 'Appel' ? 'bg-blue-100' :
-                    activity.type === 'Email' ? 'bg-purple-100' :
-                    activity.type === 'WhatsApp' ? 'bg-green-100' : 'bg-orange-100'
-                  }`}>
-                    {activity.type === 'Appel' && <Phone className="w-5 h-5 text-blue-600" />}
-                    {activity.type === 'Email' && <Mail className="w-5 h-5 text-purple-600" />}
-                    {activity.type === 'WhatsApp' && <MessageCircle className="w-5 h-5 text-green-600" />}
-                    {activity.type === 'SMS' && <MessageCircle className="w-5 h-5 text-orange-600" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-slate-900 truncate">{activity.contact}</p>
-                    <p className="text-xs text-slate-500">{activity.type} • {activity.result}</p>
-                  </div>
-                  <span className="text-xs text-slate-400">{activity.time}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <CheckSquare className="w-6 h-6 text-orange-600" />
-            <h2 className="text-xl font-semibold text-slate-900">Tâches à réaliser</h2>
-          </div>
-          <span className="text-sm text-slate-500">{tachesEnAttente.length} en attente</span>
-        </div>
-
-        {tachesEnAttente.length === 0 ? (
-          <p className="text-slate-500 text-center py-8">Aucune tâche en attente</p>
-        ) : (
-          <div className="space-y-3">
-            {tachesEnAttente.map((tache) => {
-              const contact = tache.contacts;
-              const isOverdue = tache.date_echeance && new Date(tache.date_echeance) < new Date();
-
-              return (
-                <div
-                  key={tache.id}
-                  className={`p-4 rounded-lg border transition-colors ${
-                    isOverdue
-                      ? 'bg-red-50 border-red-200 hover:bg-red-100'
-                      : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <h3 className={`font-semibold mb-1 ${isOverdue ? 'text-red-900' : 'text-slate-900'}`}>
-                        {tache.titre}
-                      </h3>
-                      {contact && (
-                        <p className="text-sm text-slate-600 mb-2">
-                          Contact: {contact.prenom} {contact.nom}
-                        </p>
-                      )}
-                      {tache.date_echeance && (
-                        <div className={`flex items-center gap-2 text-xs ${
-                          isOverdue ? 'text-red-600 font-semibold' : 'text-slate-500'
-                        }`}>
-                          <Calendar className="w-3 h-3" />
-                          {new Date(tache.date_echeance).toLocaleDateString('fr-FR', {
-                            day: '2-digit',
-                            month: 'long',
-                            hour: '2-digit',
-                            minute: '2-digit'
-                          })}
-                          {isOverdue && (
-                            <span className="px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-semibold">
-                              En retard
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+function Progress({ label, value, goal }: { label: string; value: number; goal: number }) {
+  const pct = Math.min(100, goal ? (value / goal) * 100 : 0);
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between text-sm"><span className="text-slate-600">{label}</span><span className="tabular-nums text-slate-900"><strong className="font-semibold">{value}</strong><span className="text-slate-400"> / {goal}</span></span></div>
+      <div className="h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full transition-all duration-500 ${pct >= 100 ? 'bg-emerald-500' : 'bg-slate-900'}`} style={{ width: `${pct}%` }} /></div>
     </div>
   );
 }
 
-type StatCardProps = {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string | number;
-  color: 'blue' | 'green' | 'purple' | 'orange';
-};
+function MyKpis({ isAdmin, profileId, onNavigate }: { isAdmin: boolean; profileId?: string; onNavigate: (page: string) => void }) {
+  const [data, setData] = useState<Data | null>(null);
+  const ids = (() => { try { const s = JSON.parse(localStorage.getItem(`crm-kpis-v1:${profileId || 'default'}`) || 'null') as string[] | null; return s?.length ? s : null; } catch { return null; } })();
+  const list = KPIS.filter(k => (isAdmin || !k.adminOnly) && (ids ? ids.includes(k.id) : ['p_echanges', 'p_taux_reponse', 'p_convertis', 'c_mrr'].includes(k.id))).slice(0, 8);
+  useEffect(() => { void fetchKpiData(Date.now() - 60 * 864e5).then(setData); }, []);
+  const now = Date.now(); const DAY = 864e5;
+  const cur = { from: now - 30 * DAY, to: now + DAY }; const prev = { from: now - 60 * DAY, to: now - 30 * DAY };
+  return (
+    <section>
+      <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold text-slate-900">Mes indicateurs · 30 jours</h2><button onClick={() => onNavigate('rapport')} className="text-xs font-medium text-slate-500 hover:text-slate-900">Choisir mes indicateurs</button></div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{list.map(k => <KpiCard key={k.id} k={k} data={data} cur={cur} prev={prev} />)}</div>
+    </section>
+  );
+}
 
-function StatCard({ icon: Icon, label, value, color }: StatCardProps) {
-  const colorClasses = {
-    blue: 'bg-blue-50 text-blue-600 border-blue-200',
-    green: 'bg-green-50 text-green-600 border-green-200',
-    purple: 'bg-purple-50 text-purple-600 border-purple-200',
-    orange: 'bg-orange-50 text-orange-600 border-orange-200',
-  };
+export default function Dashboard({ onNavigate, isAdmin, name, profileId }: { onNavigate: (page: string) => void; isAdmin: boolean; name?: string; profileId?: string }) {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [overdue, setOverdue] = useState(0);
+  const [activity, setActivity] = useState<Activity[]>([]);
+  const [goals, setGoals] = useState<Goals>({ appels: 0, messages: 0, objAppels: 50, objMessages: 30, reponses: 0, total: 0 });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const start = new Date(); start.setHours(0, 0, 0, 0);
+      const end = new Date(start); end.setDate(end.getDate() + 1);
+      const { data: { user } } = await supabase.auth.getUser();
+      const [today, recent, pending, late, objectif] = await Promise.all([
+        supabase.from('interactions').select('type, resultat').gte('date_heure', start.toISOString()).lt('date_heure', end.toISOString()),
+        supabase.from('interactions').select('id, type, resultat, date_heure, contacts(prenom, nom)').order('date_heure', { ascending: false }).limit(6),
+        supabase.from('taches').select('id, titre, date_echeance, contacts(prenom, nom)').eq('statut', 'En attente').order('date_echeance', { ascending: true, nullsFirst: false }).limit(6),
+        supabase.from('taches').select('*', { count: 'exact', head: true }).eq('statut', 'En attente').lt('date_echeance', new Date().toISOString()),
+        user ? supabase.from('objectifs').select('appels_objectif, messages_objectif').eq('date', start.toISOString().slice(0, 10)).eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
+      ]);
+      if (!alive) return;
+      const t = today.data ?? [];
+      setGoals({
+        appels: t.filter(i => i.type === 'Appel').length,
+        messages: t.filter(i => MESSAGE_TYPES.includes(i.type)).length,
+        reponses: t.filter(i => i.resultat === 'Répondu' || i.resultat === 'Intéressé').length,
+        total: t.length,
+        objAppels: objectif.data?.appels_objectif || 50,
+        objMessages: objectif.data?.messages_objectif || 30,
+      });
+      setActivity((recent.data ?? []) as unknown as Activity[]);
+      setTasks((pending.data ?? []) as unknown as Task[]);
+      setOverdue(late.count ?? 0);
+      setLoading(false);
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const first = name?.split(' ')[0];
+  const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const rate = goals.total ? Math.round((goals.reponses / goals.total) * 100) : 0;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:shadow-md transition-shadow">
-      <div className={`w-12 h-12 rounded-lg ${colorClasses[color]} border flex items-center justify-center mb-4`}>
-        <Icon className="w-6 h-6" />
+    <div className="mx-auto max-w-6xl space-y-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{hello()}{first ? `, ${first}` : ''}</h1>
+          <p className="mt-1 text-sm capitalize text-slate-500">{date}</p>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => onNavigate('taches')} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><Calendar className="h-4 w-4" />Tâches</button>
+          <button onClick={() => onNavigate('relances')} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><Bell className="h-4 w-4" />Relances</button>
+          <button onClick={() => onNavigate('contacts')} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800"><Plus className="h-4 w-4" />Contact</button>
+        </div>
       </div>
-      <p className="text-slate-600 text-sm font-medium mb-1">{label}</p>
-      <p className="text-3xl font-bold text-slate-900">{value}</p>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Section title={overdue ? `À traiter · ${overdue} en retard` : 'À traiter'} action={{ label: 'Tout voir', onClick: () => onNavigate('taches') }}>
+          {loading ? <div className="h-48 animate-pulse bg-slate-50" /> : tasks.length === 0 ? (
+            <p className="px-5 py-12 text-center text-sm text-slate-400">Rien d'urgent. Vous êtes à jour.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {tasks.map(t => {
+                const late = t.date_echeance && new Date(t.date_echeance) < new Date();
+                return (
+                  <li key={t.id}>
+                    <button onClick={() => onNavigate('taches')} className="flex w-full items-center justify-between gap-4 px-5 py-3 text-left hover:bg-slate-50">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-slate-900">{t.titre}</span>
+                        {t.contacts && <span className="block truncate text-xs text-slate-400">{t.contacts.prenom} {t.contacts.nom}</span>}
+                      </span>
+                      {t.date_echeance && <span className={`flex-shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${late ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-600'}`}>{new Date(t.date_echeance).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="Objectifs du jour">
+          <div className="space-y-5 p-5">
+            <Progress label="Appels" value={goals.appels} goal={goals.objAppels} />
+            <Progress label="Messages" value={goals.messages} goal={goals.objMessages} />
+            <div className="flex items-center justify-between border-t border-slate-100 pt-4 text-sm">
+              <span className="text-slate-600">Taux de réponse</span>
+              <span className="tabular-nums text-slate-900"><strong className="font-semibold">{rate} %</strong><span className="text-slate-400"> · {goals.reponses} sur {goals.total}</span></span>
+            </div>
+          </div>
+        </Section>
+      </div>
+
+      <MyKpis isAdmin={isAdmin} profileId={profileId} onNavigate={onNavigate} />
+      {isAdmin && <AdminOverview onNavigate={onNavigate} />}
+      {isAdmin && <GrowthOverview onNavigate={onNavigate} />}
+
+      <Section title="Activité récente" action={{ label: 'Tous les échanges', onClick: () => onNavigate('interactions') }}>
+        {loading ? <div className="h-32 animate-pulse bg-slate-50" /> : activity.length === 0 ? (
+          <p className="px-5 py-10 text-center text-sm text-slate-400">Aucun échange enregistré pour l'instant.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {activity.map(a => {
+              const Icon = ICONS[a.type] ?? MessageCircle;
+              return (
+                <li key={a.id} className="flex items-center gap-3 px-5 py-3">
+                  <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Icon className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-slate-900">{a.contacts ? `${a.contacts.prenom} ${a.contacts.nom}` : 'Contact supprimé'}</span><span className="block text-xs text-slate-400">{a.type}{a.resultat ? ` · ${a.resultat}` : ''}</span></span>
+                  <span className="flex-shrink-0 text-xs text-slate-400">{new Date(a.date_heure).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
     </div>
   );
 }

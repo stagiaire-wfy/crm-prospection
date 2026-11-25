@@ -104,7 +104,7 @@ export default function ContactSearchSelect({ contacts, value, onChange, require
       )}
 
       {open && (
-        <div className="absolute z-50 top-full mt-1.5 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden">
+        <div className="absolute z-50 top-full mt-1.5 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="p-2 border-b border-slate-100">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />

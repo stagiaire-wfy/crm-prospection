@@ -175,13 +175,14 @@ const AGENT_ACTION_LABELS: Record<string, string> = {
 const agentActionLabel = (action: string) => AGENT_ACTION_LABELS[action]
   || action.replace(/^(post|patch|get)\./, '').replace(/\./g, ' · ');
 
-export default function Administration({ onOpenContact }: { onOpenContact: (id: string) => void }) {
+export default function Administration({ onOpenContact, section }: { onOpenContact: (id: string) => void; section?: AdminTab }) {
   const { brand } = useBrand();
-  const [tab, setTab] = useState<AdminTab>(() => {
+  const [tabState, setTab] = useState<AdminTab>(() => {
     const requested = sessionStorage.getItem('crm_admin_tab');
     sessionStorage.removeItem('crm_admin_tab');
     return requested === 'sequences' ? 'sequences' : 'equipe';
   });
+  const tab: AdminTab = section ?? tabState;
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -791,10 +792,10 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Administration · {brand.name}</h1>
+      {!section && <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Administration · {brand.name}</h1>
         <p className="mt-1 text-sm text-slate-500">Créez les accès, distribuez les prospects et suivez uniquement l'activité de cet espace.</p>
-      </div>
+      </div>}
 
       {!multiUserEnabled && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -805,7 +806,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
 
       {message && <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">{message}</div>}
 
-      <div className="flex flex-nowrap gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+      {!section && <div className="flex flex-nowrap gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
         {([
           ['equipe', 'Utilisateurs', Users],
           ['affectations', 'Affectations', Target],
@@ -819,14 +820,14 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
             <Icon className="h-4 w-4" />{label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {tab === 'equipe' && (
         <div className="grid gap-6 xl:grid-cols-[360px_1fr]">
-          <form onSubmit={createUser} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <form onSubmit={createUser} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-blue-50 p-2.5"><UserCog className="h-5 w-5 text-blue-600" /></div>
-              <div><h2 className="font-bold text-slate-900">Nouvel utilisateur</h2><p className="text-xs text-slate-500">Accès immédiat à {brand.name}.</p></div>
+              <div><h2 className="font-semibold text-slate-900">Nouvel utilisateur</h2><p className="text-xs text-slate-500">Accès immédiat à {brand.name}.</p></div>
             </div>
             <input required value={newUser.full_name} onChange={e => setNewUser({ ...newUser, full_name: e.target.value })} placeholder="Nom complet"
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500" />
@@ -856,8 +857,8 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
             </button>
           </form>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 px-5 py-4"><h2 className="font-bold text-slate-900">Équipe ({profiles.length})</h2></div>
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 px-5 py-4"><h2 className="font-semibold text-slate-900">Équipe ({profiles.length})</h2></div>
             <div className="divide-y divide-slate-100">
               {profiles.map(profile => (
                 <div key={profile.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
@@ -892,7 +893,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
 
       {tab === 'affectations' && (
         <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4">
               <div className="relative min-w-[240px] flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher un prospect…" className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm" /></div>
@@ -913,8 +914,8 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
             </div>
           </div>
 
-          <div className="h-fit space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="font-bold text-slate-900">Distribuer l'activité</h2>
+          <div className="h-fit space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-slate-900">Distribuer l'activité</h2>
             <label className="block text-xs font-semibold text-slate-600">Utilisateur
               <select value={selectedUserId} onChange={e => setSelectedUserId(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
                 <option value="">Choisir…</option>{commercialProfiles.filter(p => p.active).map(p => <option key={p.id} value={p.id}>{p.full_name}</option>)}
@@ -927,7 +928,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
             <textarea value={assignment.notes} onChange={e => setAssignment({ ...assignment, notes: e.target.value })} placeholder="Consignes de préparation des appels" rows={2}
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
             <div className="border-t border-slate-100 pt-4">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Tâche associée (facultatif)</p>
+              <p className="mb-2 text-xs font-semibold text-slate-500">Tâche associée (facultatif)</p>
               <input value={assignment.taskTitle} onChange={e => setAssignment({ ...assignment, taskTitle: e.target.value })} placeholder="Ex. Appeler et qualifier"
                 className="mb-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
               <textarea value={assignment.taskDescription} onChange={e => setAssignment({ ...assignment, taskDescription: e.target.value })} placeholder="Instructions" rows={2}
@@ -948,9 +949,9 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
 
       {tab === 'doublons' && (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <div>
-              <div className="flex items-center gap-2"><ScanSearch className="h-5 w-5 text-violet-600" /><h2 className="font-bold text-slate-900">Détection des doublons · {brand.name}</h2></div>
+              <div className="flex items-center gap-2"><ScanSearch className="h-5 w-5 text-violet-600" /><h2 className="font-semibold text-slate-900">Détection des doublons · {brand.name}</h2></div>
               <p className="mt-1 text-sm text-slate-500">Comparaison par entreprise, SIREN/SIRET, téléphone, site internet et email.</p>
             </div>
             <button onClick={() => void loadDuplicates()} disabled={duplicatesLoading}
@@ -960,9 +961,9 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
           </div>
 
           {!duplicatesLoading && !duplicateGroups.length && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-8 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
-              <h3 className="mt-3 font-bold text-emerald-900">Aucun doublon détecté</h3>
+              <h3 className="mt-3 font-semibold text-emerald-900">Aucun doublon détecté</h3>
               <p className="mt-1 text-sm text-emerald-700">Aucune valeur identique n’a été trouvée dans les critères analysés.</p>
             </div>
           )}
@@ -970,10 +971,10 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
           {duplicatesLoading && <div className="flex h-48 items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-4 border-violet-600 border-t-transparent" /></div>}
 
           {!duplicatesLoading && duplicateGroups.map((group, index) => (
-            <div key={group.key} className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+            <div key={group.key} className="overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 bg-amber-50 px-5 py-4">
                 <div>
-                  <h3 className="font-bold text-amber-950">Groupe potentiel #{index + 1} · {group.contacts.length} contacts</h3>
+                  <h3 className="font-semibold text-amber-950">Groupe potentiel #{index + 1} · {group.contacts.length} contacts</h3>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {group.criteria.map(criterion => (
                       <span key={`${criterion.type}-${criterion.value}`} className="rounded-full border border-amber-200 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800">
@@ -982,12 +983,12 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                     ))}
                   </div>
                 </div>
-                <span className="rounded-full bg-amber-200 px-3 py-1 text-xs font-bold text-amber-900">{group.criteria.length} critère(s) commun(s)</span>
+                <span className="rounded-full bg-amber-200 px-3 py-1 text-xs font-semibold text-amber-900">{group.criteria.length} critère(s) commun(s)</span>
               </div>
               <div className="divide-y divide-slate-100">
                 {group.contacts.map(contact => (
                   <div key={contact.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 font-bold text-slate-600">{(contact.entreprise || contact.nom || '?').slice(0, 1).toUpperCase()}</div>
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 font-semibold text-slate-600">{(contact.entreprise || contact.nom || '?').slice(0, 1).toUpperCase()}</div>
                     <div className="min-w-[220px] flex-1">
                       <p className="font-semibold text-slate-900">{contact.entreprise || `${contact.prenom} ${contact.nom}`}</p>
                       <p className="text-xs text-slate-500">{[contact.prenom, contact.nom].filter(Boolean).join(' ') || 'Aucun nom de personne'} · Créé le {new Date(contact.created_at).toLocaleDateString('fr-FR')}</p>
@@ -1024,7 +1025,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
         <div className="space-y-5">
           <div>
             <div className="mb-3 flex items-end justify-between">
-              <div><h2 className="text-lg font-bold text-slate-900">Vue globale de l’équipe</h2><p className="text-xs text-slate-500">KPI cumulés sur la période sélectionnée</p></div>
+              <div><h2 className="text-lg font-semibold text-slate-900">Vue globale de l’équipe</h2><p className="text-xs text-slate-500">KPI cumulés sur la période sélectionnée</p></div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
               {[
@@ -1035,15 +1036,15 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                 [CheckCircle2, 'Tâches terminées', teamTotals.terminees, 'bg-green-50 text-green-600'],
               ].map(([Icon, label, value, color]) => {
                 const CardIcon = Icon as typeof Users;
-                return <div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                return <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className={`mb-3 inline-flex rounded-xl p-2 ${String(color)}`}><CardIcon className="h-4 w-4" /></div>
-                  <p className="text-2xl font-bold text-slate-900">{String(value)}</p><p className="text-xs text-slate-500">{String(label)}</p>
+                  <p className="text-2xl font-semibold text-slate-900">{String(value)}</p><p className="text-xs text-slate-500">{String(label)}</p>
                 </div>;
               })}
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <select value={selectedUserId} onChange={e => setSelectedUserId(e.target.value)} className="min-w-[240px] rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
               {profiles.filter(profile => profile.active).map(p => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
             </select>
@@ -1063,28 +1064,28 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               [Clock, 'Temps travaillé', `${Math.floor(stats.minutes / 60)}h${String(stats.minutes % 60).padStart(2, '0')}`, 'bg-slate-100 text-slate-600'],
             ].map(([Icon, label, value, color]) => {
               const CardIcon = Icon as typeof Users;
-              return <div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              return <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className={`mb-3 inline-flex rounded-xl p-2 ${String(color)}`}><CardIcon className="h-4 w-4" /></div>
-                <p className="text-2xl font-bold text-slate-900">{String(value)}</p><p className="text-xs text-slate-500">{String(label)}</p>
+                <p className="text-2xl font-semibold text-slate-900">{String(value)}</p><p className="text-xs text-slate-500">{String(label)}</p>
               </div>;
             })}
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-bold text-slate-900">Lecture rapide</h2>
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="font-semibold text-slate-900">Lecture rapide</h2>
             <p className="mt-2 text-sm text-slate-600">
               {selectedProfile?.full_name || 'Cet utilisateur'} a réalisé <strong>{stats.appels + stats.messages} interactions</strong> et terminé <strong>{stats.terminees} tâche(s)</strong> sur la période.
               Son portefeuille contient actuellement <strong>{stats.contacts} prospect(s)</strong>.
             </p>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-200 px-5 py-4">
-              <h2 className="font-bold text-slate-900">KPI par utilisateur</h2>
+              <h2 className="font-semibold text-slate-900">KPI par utilisateur</h2>
               <p className="text-xs text-slate-500">Travail, prospection et activité commerciale sur la période</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr><th className="px-5 py-3">Utilisateur</th><th className="px-4 py-3">État</th><th className="px-4 py-3">Travail</th><th className="px-4 py-3">Prospection</th><th className="px-4 py-3">Interactions</th><th className="px-4 py-3">Tâches</th><th className="px-4 py-3">Dernier pointage</th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1106,9 +1107,9 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-200 px-5 py-4">
-              <h2 className="font-bold text-slate-900">Historique des pointages</h2>
+              <h2 className="font-semibold text-slate-900">Historique des pointages</h2>
               <p className="text-xs text-slate-500">Qui a pointé, à quelle heure et pendant combien de temps</p>
             </div>
             <div className="max-h-[430px] divide-y divide-slate-100 overflow-y-auto">
@@ -1121,7 +1122,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                   <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${session.type_session === 'prospection' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}>{session.type_session === 'prospection' ? 'Prospection' : 'Travail'}</span>
                   <span className="min-w-[170px] text-xs text-slate-600">Début : {formatInTimezone(session.debut, profile?.timezone, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}<span className="ml-1 text-[10px] text-slate-400">({profile?.timezone || DEFAULT_TIMEZONE})</span></span>
                   <span className="min-w-[110px] text-xs text-slate-500">Fin : {session.fin ? formatInTimezone(session.fin, profile?.timezone, { hour: '2-digit', minute: '2-digit' }) : 'En cours'}</span>
-                  <span className="min-w-[70px] text-right font-bold text-slate-800">{minutesLabel(duration)}</span>
+                  <span className="min-w-[70px] text-right font-semibold text-slate-800">{minutesLabel(duration)}</span>
                 </div>;
               })}
               {!recentSessions.length && <p className="p-8 text-center text-sm text-slate-500">Aucun pointage sur cette période.</p>}
@@ -1148,36 +1149,36 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
         return (
           <div className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 inline-flex rounded-xl bg-blue-50 p-2"><Clock className="h-4 w-4 text-blue-600" /></div>
-                <p className="text-sm font-bold text-slate-900">{latestRun ? formatInTimezone(latestRun.started_at, DEFAULT_TIMEZONE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Jamais'}</p>
+                <p className="text-sm font-semibold text-slate-900">{latestRun ? formatInTimezone(latestRun.started_at, DEFAULT_TIMEZONE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Jamais'}</p>
                 <p className="text-xs text-slate-500">Dernier passage du moteur</p>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 inline-flex rounded-xl bg-emerald-50 p-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /></div>
-                <p className="text-2xl font-bold text-slate-900">{sentToday}</p><p className="text-xs text-slate-500">Envoyés aujourd’hui</p>
+                <p className="text-2xl font-semibold text-slate-900">{sentToday}</p><p className="text-xs text-slate-500">Envoyés aujourd’hui</p>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 inline-flex rounded-xl bg-red-50 p-2"><AlertCircle className="h-4 w-4 text-red-600" /></div>
-                <p className="text-2xl font-bold text-slate-900">{errorsToday}</p><p className="text-xs text-slate-500">Erreurs aujourd’hui</p>
+                <p className="text-2xl font-semibold text-slate-900">{errorsToday}</p><p className="text-xs text-slate-500">Erreurs aujourd’hui</p>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 inline-flex rounded-xl bg-amber-50 p-2"><CalendarDays className="h-4 w-4 text-amber-600" /></div>
-                <p className="text-2xl font-bold text-slate-900">{scheduledToday}</p><p className="text-xs text-slate-500">Programmés aujourd’hui</p>
+                <p className="text-2xl font-semibold text-slate-900">{scheduledToday}</p><p className="text-xs text-slate-500">Programmés aujourd’hui</p>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 inline-flex rounded-xl bg-slate-100 p-2"><History className="h-4 w-4 text-slate-600" /></div>
-                <p className="text-sm font-bold text-slate-900">{totalSent} envoyés · {totalErrors} erreurs</p><p className="text-xs text-slate-500">Cumul de l’espace</p>
+                <p className="text-sm font-semibold text-slate-900">{totalSent} envoyés · {totalErrors} erreurs</p><p className="text-xs text-slate-500">Cumul de l’espace</p>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 inline-flex rounded-xl bg-violet-50 p-2"><Radio className="h-4 w-4 text-violet-600" /></div>
-                <p className="text-sm font-bold text-slate-900">Automatique · chaque minute</p><p className="text-xs text-slate-500">Fonctionne même CRM fermé</p>
+                <p className="text-sm font-semibold text-slate-900">Automatique · chaque minute</p><p className="text-xs text-slate-500">Fonctionne même CRM fermé</p>
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-                <div><h2 className="font-bold text-slate-900">Tester une séquence</h2><p className="text-xs text-slate-500">Envoie immédiatement la prochaine étape d’un prospect actif.</p></div>
+                <div><h2 className="font-semibold text-slate-900">Tester une séquence</h2><p className="text-xs text-slate-500">Envoie immédiatement la prochaine étape d’un prospect actif.</p></div>
                 <button type="button" onClick={() => void loadSequenceMonitoring()} disabled={sequenceLoading}
                   className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
                   <RefreshCw className={`h-3.5 w-3.5 ${sequenceLoading ? 'animate-spin' : ''}`} />Actualiser
@@ -1189,7 +1190,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                     <div className="min-w-[220px] flex-1"><p className="text-sm font-semibold text-slate-900">{sequence.titre}</p><p className="text-xs text-slate-400">{sequence.etapes.length} étape(s) · {sequence.actif ? 'Active' : 'En pause'}</p></div>
                     <span className="text-xs text-slate-500">{sequenceEnrollments.filter(item => item.sequence_id === sequence.id && item.statut === 'active').length} prospect(s) actif(s)</span>
                     <button type="button" onClick={() => void runSequenceNow(sequence.id)} disabled={!sequence.actif || sequenceActionId === sequence.id}
-                      className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
+                      className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40">
                       {sequenceActionId === sequence.id ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}Exécuter maintenant
                     </button>
                   </div>
@@ -1198,9 +1199,9 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-5 py-4">
-                <div className="min-w-[220px] flex-1"><h2 className="font-bold text-slate-900">Suivi par prospect</h2><p className="text-xs text-slate-500">État, prochaine échéance et erreur exacte.</p></div>
+                <div className="min-w-[220px] flex-1"><h2 className="font-semibold text-slate-900">Suivi par prospect</h2><p className="text-xs text-slate-500">État, prochaine échéance et erreur exacte.</p></div>
                 <input value={sequenceSearch} onChange={event => setSequenceSearch(event.target.value)} placeholder="Prospect, email ou séquence…" className="min-w-[240px] rounded-xl border border-slate-300 px-3 py-2 text-xs" />
                 <select value={sequenceStatusFilter} onChange={event => setSequenceStatusFilter(event.target.value)} className="rounded-xl border border-slate-300 px-3 py-2 text-xs">
                   <option value="">Tous les états</option><option value="pending">En attente</option><option value="processing">En cours</option><option value="sent">Envoyé</option><option value="error">Erreur</option><option value="completed">Terminé</option><option value="cancelled">Annulé</option>
@@ -1208,7 +1209,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[980px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Prospect</th><th className="px-4 py-3">Séquence</th><th className="px-4 py-3">Étape</th><th className="px-4 py-3">État</th><th className="px-4 py-3">Prochaine exécution</th><th className="px-4 py-3">Résultat</th><th className="px-4 py-3">Action</th></tr></thead>
+                  <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-5 py-3">Prospect</th><th className="px-4 py-3">Séquence</th><th className="px-4 py-3">Étape</th><th className="px-4 py-3">État</th><th className="px-4 py-3">Prochaine exécution</th><th className="px-4 py-3">Résultat</th><th className="px-4 py-3">Action</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {visibleSequenceEnrollments.map(enrollment => {
                       const status = SEQUENCE_STATUS[enrollment.execution_status] || SEQUENCE_STATUS.pending;
@@ -1233,15 +1234,15 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-200 px-5 py-4"><h2 className="font-bold text-slate-900">Journal des e-mails</h2><p className="text-xs text-slate-500">Destinataire, objet, fournisseur et identifiant technique de chaque tentative.</p></div>
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-200 px-5 py-4"><h2 className="font-semibold text-slate-900">Journal des e-mails</h2><p className="text-xs text-slate-500">Destinataire, objet, fournisseur et identifiant technique de chaque tentative.</p></div>
               <div className="max-h-[480px] divide-y divide-slate-100 overflow-y-auto">
                 {sequenceAttempts.map(attempt => {
                   const contactName = attempt.contacts?.entreprise || [attempt.contacts?.prenom, attempt.contacts?.nom].filter(Boolean).join(' ') || attempt.recipient_email || 'Prospect supprimé';
                   return <div key={attempt.id} className="flex flex-wrap items-start gap-4 px-5 py-3 text-xs">
                     <span className={`mt-1 h-2.5 w-2.5 rounded-full ${attempt.status === 'sent' ? 'bg-emerald-500' : attempt.status === 'error' ? 'bg-red-500' : 'animate-pulse bg-blue-500'}`} />
                     <div className="min-w-[190px]"><button type="button" onClick={() => attempt.contacts?.id && onOpenContact(attempt.contacts.id)} className="font-semibold text-blue-700 hover:underline">{contactName}</button><p className="text-slate-400">{attempt.recipient_email || 'Email inconnu'}</p></div>
-                    <div className="min-w-[260px] flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-slate-700">{attempt.subject || `Étape ${attempt.step_index + 1}`}</p>{attempt.ai_rewritten && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[9px] font-bold text-violet-700">RÉÉCRIT PAR IA · {attempt.ai_model || 'modèle inconnu'}</span>}{attempt.ai_warning && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700">ORIGINAL ENVOYÉ · IA INDISPONIBLE</span>}</div>{attempt.ai_rewritten && attempt.original_subject && attempt.original_subject !== attempt.subject && <p className="text-[10px] text-slate-400">Objet initial : {attempt.original_subject}</p>}<p className="text-slate-400">{attempt.email_sequences?.titre || 'Séquence supprimée'} · Étape {attempt.step_index + 1}</p>{attempt.ai_warning && <p className="mt-1 whitespace-pre-wrap font-medium text-amber-700">{attempt.ai_warning}</p>}{attempt.error && <p className="mt-1 whitespace-pre-wrap font-medium text-red-600">{attempt.error}</p>}</div>
+                    <div className="min-w-[260px] flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-slate-700">{attempt.subject || `Étape ${attempt.step_index + 1}`}</p>{attempt.ai_rewritten && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[9px] font-semibold text-violet-700">RÉÉCRIT PAR IA · {attempt.ai_model || 'modèle inconnu'}</span>}{attempt.ai_warning && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-semibold text-amber-700">ORIGINAL ENVOYÉ · IA INDISPONIBLE</span>}</div>{attempt.ai_rewritten && attempt.original_subject && attempt.original_subject !== attempt.subject && <p className="text-[10px] text-slate-400">Objet initial : {attempt.original_subject}</p>}<p className="text-slate-400">{attempt.email_sequences?.titre || 'Séquence supprimée'} · Étape {attempt.step_index + 1}</p>{attempt.ai_warning && <p className="mt-1 whitespace-pre-wrap font-medium text-amber-700">{attempt.ai_warning}</p>}{attempt.error && <p className="mt-1 whitespace-pre-wrap font-medium text-red-600">{attempt.error}</p>}</div>
                     <div className="min-w-[180px]"><p className="font-semibold text-slate-700">{attempt.sender_code === 'epiderm_il' ? 'Epiderm AI · Israël' : attempt.sender_code === 'epiderme_fr' ? 'Epiderme AI · France' : (attempt.provider || 'En cours').toUpperCase()}</p><p className="text-slate-500">{attempt.from_email || 'Expéditeur en attente'}</p><p className="max-w-[180px] truncate text-[10px] text-slate-400" title={attempt.provider_message_id || ''}>{attempt.provider_message_id || 'Identifiant en attente'}</p></div>
                     <time className="text-slate-500">{formatInTimezone(attempt.finished_at || attempt.started_at, DEFAULT_TIMEZONE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
                   </div>;
@@ -1250,8 +1251,8 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-200 px-5 py-4"><h2 className="font-bold text-slate-900">Historique du moteur</h2></div>
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-200 px-5 py-4"><h2 className="font-semibold text-slate-900">Historique du moteur</h2></div>
               <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
                 {sequenceRuns.map(run => <div key={run.id} className="flex flex-wrap items-center gap-4 px-5 py-3 text-xs">
                   <span className={`h-2.5 w-2.5 rounded-full ${run.status === 'failed' ? 'bg-red-500' : run.status === 'running' ? 'animate-pulse bg-blue-500' : 'bg-emerald-500'}`} />
@@ -1270,11 +1271,11 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
       {tab === 'integrations' && (
         <div className="space-y-6">
           <div className="grid gap-6 xl:grid-cols-[390px_1fr]">
-            <div className="h-fit space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="h-fit space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-violet-50 p-2.5"><KeyRound className="h-5 w-5 text-violet-600" /></div>
                 <div>
-                  <h2 className="font-bold text-slate-900">Nouvel accès agent</h2>
+                  <h2 className="font-semibold text-slate-900">Nouvel accès agent</h2>
                   <p className="text-xs text-slate-500">Pour OpenClaw, Make ou une API externe.</p>
                 </div>
               </div>
@@ -1303,17 +1304,17 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                 <div className="overflow-hidden rounded-xl border border-emerald-300 bg-emerald-50">
                   <div className="grid grid-cols-2 border-b border-emerald-200 bg-white/70 p-1">
                     <button type="button" onClick={() => setCredentialTab('key')}
-                      className={`rounded-lg px-2 py-2 text-xs font-bold transition-colors ${credentialTab === 'key' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-800 hover:bg-emerald-100'}`}>
+                      className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${credentialTab === 'key' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-800 hover:bg-emerald-100'}`}>
                       Clé API seule
                     </button>
                     <button type="button" onClick={() => setCredentialTab('openclaw')}
-                      className={`rounded-lg px-2 py-2 text-xs font-bold transition-colors ${credentialTab === 'openclaw' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-800 hover:bg-emerald-100'}`}>
+                      className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${credentialTab === 'openclaw' ? 'bg-emerald-600 text-white shadow-sm' : 'text-emerald-800 hover:bg-emerald-100'}`}>
                       Message prêt pour OpenClaw
                     </button>
                   </div>
                   {credentialTab === 'key' ? (
                     <div className="p-3">
-                      <p className="mb-2 text-xs font-bold text-emerald-800">Clé affichée une seule fois</p>
+                      <p className="mb-2 text-xs font-semibold text-emerald-800">Clé affichée une seule fois</p>
                       <div className="flex items-center gap-2">
                         <code className="min-w-0 flex-1 break-all rounded-lg bg-white p-2 text-xs text-slate-800">{generatedToken}</code>
                         <button type="button" onClick={() => void navigator.clipboard.writeText(generatedToken)} title="Copier la clé"
@@ -1322,10 +1323,10 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                     </div>
                   ) : (
                     <div className="p-3">
-                      <p className="mb-2 text-xs font-bold text-emerald-800">À transmettre tel quel à votre agent OpenClaw</p>
+                      <p className="mb-2 text-xs font-semibold text-emerald-800">À transmettre tel quel à votre agent OpenClaw</p>
                       <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-[10px] leading-relaxed text-slate-100">{integrationGuide}</pre>
                       <button type="button" onClick={() => void copyIntegrationGuide()}
-                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-700">
+                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700">
                         {integrationGuideCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                         {integrationGuideCopied ? 'Message complet copié' : 'Copier le message complet'}
                       </button>
@@ -1335,9 +1336,9 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               )}
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                <div><h2 className="font-bold text-slate-900">Accès techniques</h2><p className="text-xs text-slate-500">Clés actives et dernière utilisation</p></div>
+                <div><h2 className="font-semibold text-slate-900">Accès techniques</h2><p className="text-xs text-slate-500">Clés actives et dernière utilisation</p></div>
                 {integrationLoading && <div className="h-5 w-5 animate-spin rounded-full border-2 border-violet-600 border-t-transparent" />}
               </div>
               <div className="divide-y divide-slate-100">
@@ -1359,7 +1360,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                         </p>
                         <p className="mt-1 text-[11px] font-medium text-slate-500">{actionCount} action(s) sur la période sélectionnée</p>
                       </div>
-                      <label className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Collaborateur dédié
+                      <label className="text-[10px] font-semibold text-slate-400">Collaborateur dédié
                         <select value={client.default_user_id || ''} onChange={event => void updateIntegrationOwner(client, event.target.value)} disabled={saving || !client.active}
                           className="mt-1 block max-w-48 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium normal-case tracking-normal text-slate-700 disabled:bg-slate-100">
                           <option value="">Choisir…</option>
@@ -1375,17 +1376,17 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-100 bg-blue-50 px-5 py-4">
               <div className="flex items-center gap-3">
                 <div className="rounded-full bg-blue-600 p-2 text-white"><Info className="h-4 w-4" /></div>
                 <div>
-                  <h2 className="font-bold text-slate-900">Configurer OpenClaw · {brand.name}</h2>
+                  <h2 className="font-semibold text-slate-900">Configurer OpenClaw · {brand.name}</h2>
                   <p className="text-xs text-slate-600">Un seul copier-coller contient le téléchargement, l’API, la clé et les commandes Mac mini.</p>
                 </div>
               </div>
               <button type="button" onClick={() => void copyIntegrationGuide()} disabled={!generatedToken}
-                className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
+                className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40">
                 {integrationGuideCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 {integrationGuideCopied ? 'Instructions copiées' : 'Copier tout pour OpenClaw'}
               </button>
@@ -1399,7 +1400,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                   ['4', 'Envoyez le texte copié à votre agent OpenClaw sur le Mac mini.'],
                 ].map(([number, text]) => (
                   <div key={number} className="flex gap-3 text-sm text-slate-700">
-                    <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">{number}</span>
+                    <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-700">{number}</span>
                     <p className="pt-0.5">{text}</p>
                   </div>
                 ))}
@@ -1422,12 +1423,12 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div className="space-y-4 border-b border-slate-200 px-5 py-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <History className="h-5 w-5 text-slate-500" />
-                  <div><h2 className="font-bold text-slate-900">Suivi d’activité des agents</h2><p className="text-xs text-slate-500">Actualisation automatique toutes les 10 secondes · activité réellement envoyée au CRM</p></div>
+                  <div><h2 className="font-semibold text-slate-900">Suivi d’activité des agents</h2><p className="text-xs text-slate-500">Actualisation automatique toutes les 10 secondes · activité réellement envoyée au CRM</p></div>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1.5"><Radio className="h-3.5 w-3.5 text-emerald-500" />{auditLastRefresh ? `Mis à jour à ${auditLastRefresh.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'Chargement…'}</span>
@@ -1464,7 +1465,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               ].map(({ label, value, icon: Icon, color, bg }) => (
                 <div key={label} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
                   <div className={`rounded-lg p-2 ${bg}`}><Icon className={`h-4 w-4 ${color}`} /></div>
-                  <div><p className="text-xl font-bold text-slate-900">{value}</p><p className="text-[11px] text-slate-500">{label}</p></div>
+                  <div><p className="text-xl font-semibold text-slate-900">{value}</p><p className="text-[11px] text-slate-500">{label}</p></div>
                 </div>
               ))}
             </div>
@@ -1474,7 +1475,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
               {auditGroups.map(group => (
                 <section key={group.key} className="border-b border-slate-100 last:border-0">
                   <div className="sticky top-0 z-10 flex items-center justify-between bg-slate-100/95 px-5 py-2.5 backdrop-blur">
-                    <h3 className="text-xs font-bold capitalize text-slate-700">{group.date.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</h3>
+                    <h3 className="text-xs font-semibold capitalize text-slate-700">{group.date.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</h3>
                     <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500">{group.logs.length} action(s)</span>
                   </div>
                   <div className="divide-y divide-slate-100">
@@ -1493,7 +1494,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                         <div key={log.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50">
                           <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${success ? 'bg-emerald-500' : 'bg-red-500'}`} />
                           <div className="min-w-[170px]">
-                            <p className="text-xs font-bold text-slate-800">{client?.name || (log.client_id ? 'Agent supprimé' : 'Administrateur CRM')}</p>
+                            <p className="text-xs font-semibold text-slate-800">{client?.name || (log.client_id ? 'Agent supprimé' : 'Administrateur CRM')}</p>
                             <p className={`text-[10px] font-semibold ${owner ? 'text-violet-600' : 'text-red-500'}`}>Travaille pour : {owner?.full_name || owner?.email || 'non attribué'}</p>
                             <p className="text-[10px] text-slate-400">{client?.key_prefix ? `${client.key_prefix}…${resolvedOwnerId || explicitOwnerId ? ' · attribution enregistrée' : ' · attribution par défaut'}` : 'Action humaine'}</p>
                           </div>
@@ -1504,7 +1505,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                           {log.entity_type === 'contact' && log.entity_id && (
                             <button type="button" onClick={() => onOpenContact(log.entity_id!)} className="text-[11px] font-semibold text-blue-600 hover:text-blue-800">Voir le contact</button>
                           )}
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${success ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{success ? 'Réussi' : `Erreur ${log.result?.status || ''}`}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${success ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{success ? 'Réussi' : `Erreur ${log.result?.status || ''}`}</span>
                           <time className="w-16 text-right text-xs font-medium text-slate-500">{new Date(log.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
                         </div>
                       );
@@ -1519,10 +1520,10 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
 
       {editingUser && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <form onSubmit={saveEditedUser} className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
+          <form onSubmit={saveEditedUser} className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 sm:px-6">
               <div>
-                <h2 className="font-bold text-slate-900">Modifier l’utilisateur</h2>
+                <h2 className="font-semibold text-slate-900">Modifier l’utilisateur</h2>
                 <p className="mt-0.5 text-xs text-slate-500">Les changements sont appliqués immédiatement.</p>
               </div>
               <button type="button" onClick={() => setEditingUser(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
@@ -1589,7 +1590,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                 <button type="button" onClick={() => setEditingUser(null)} disabled={saving}
                   className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-white disabled:opacity-50">Annuler</button>
                 <button type="submit" disabled={saving}
-                  className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                  className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
                   {saving ? 'Enregistrement…' : 'Enregistrer'}
                 </button>
               </div>

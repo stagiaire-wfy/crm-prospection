@@ -6,6 +6,9 @@ type GmailSendInput = {
   fromName?: string;
   fromEmail?: string;
   credentialPrefix?: string;
+  threadId?: string;       // répondre dans un fil existant
+  inReplyTo?: string;      // en-tête Message-ID du message auquel on répond
+  references?: string;
   attachment?: {
     filename: string;
     contentType: string;
@@ -112,6 +115,8 @@ function mimeMessage(input: GmailSendInput) {
     `Subject: =?UTF-8?B?${utf8Base64(subject)}?=`,
     "MIME-Version: 1.0",
   ];
+  if (input.inReplyTo) headers.push(`In-Reply-To: ${stripHeaderBreaks(input.inReplyTo)}`);
+  if (input.references || input.inReplyTo) headers.push(`References: ${stripHeaderBreaks(input.references || input.inReplyTo || '')}`);
 
   if (!input.attachment) {
     return [
@@ -155,7 +160,7 @@ export async function sendEmailViaGmail(input: GmailSendInput): Promise<GmailSen
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ raw: base64Url(mimeMessage(input)) }),
+    body: JSON.stringify({ raw: base64Url(mimeMessage(input)), ...(input.threadId ? { threadId: input.threadId } : {}) }),
   });
 
   const payload = await response.json().catch(() => ({}));
@@ -164,4 +169,22 @@ export async function sendEmailViaGmail(input: GmailSendInput): Promise<GmailSen
     throw new Error(`Envoi Gmail impossible : ${reason}`);
   }
   return { id: payload.id, threadId: payload.threadId };
+}
+
+// Appel générique à l'API Gmail avec les identifiants du préfixe donné (lecture de la boîte).
+export async function gmailApi<T = Record<string, unknown>>(credentialPrefix: string, path: string, query: Record<string, string | string[]> = {}): Promise<T> {
+  const accessToken = await gmailAccessToken(credentialPrefix);
+  const url = new URL(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`);
+  for (const [key, value] of Object.entries(query)) {
+    for (const item of Array.isArray(value) ? value : [value]) url.searchParams.append(key, item);
+  }
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const reason = payload.error?.message || payload.error || `HTTP ${response.status}`;
+    const error = new Error(`Lecture Gmail impossible : ${reason}`) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
+  }
+  return payload as T;
 }

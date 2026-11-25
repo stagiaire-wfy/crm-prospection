@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, Mail, LogIn } from 'lucide-react';
+import { Mail, LogIn, Lock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 type LoginProps = {
@@ -39,15 +39,13 @@ export default function Login({ onLogin }: LoginProps) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-5 sm:p-8">
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 sm:p-8">
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4">
-              <Lock className="w-8 h-8 text-white" />
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900 mb-2 sm:text-3xl">Connexion CRM</h1>
-            <p className="text-slate-600">Accédez à votre espace de gestion</p>
+            <img src="/brand/webfityou-logo.png" alt="WebFitYou" className="mx-auto mb-6 h-28 w-auto" />
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Connexion CRM</h1>
+            <p className="mt-1 text-sm text-slate-500">Accédez à votre espace de gestion</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -98,7 +96,7 @@ export default function Login({ onLogin }: LoginProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-blue-700 focus:ring-4 focus:ring-blue-500/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full bg-slate-900 text-white py-3 px-4 rounded-lg font-semibold hover:bg-slate-800 focus:ring-4 focus:ring-blue-500/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>

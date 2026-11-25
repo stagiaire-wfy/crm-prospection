@@ -73,7 +73,7 @@ export default function SirenEnrichButton({ sirenSiret, entreprise, onApply }: P
       {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
 
       {showResults && results.length > 0 && (
-        <ul className="absolute z-20 mt-1 w-80 bg-white border border-slate-200 rounded-xl shadow-lg max-h-64 overflow-y-auto right-0">
+        <ul className="absolute z-20 mt-1 w-80 bg-white border border-slate-200 rounded-xl shadow-sm max-h-64 overflow-y-auto right-0">
           {results.map(r => (
             <li key={r.siret}>
               <button

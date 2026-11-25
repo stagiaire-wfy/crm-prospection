@@ -75,7 +75,7 @@ export default function RelanceTimeline({ etapes, onMarkDone, onMarkIgnore, onMa
           const labelColor =
             isDone ? 'text-emerald-600' :
             isIgnored ? 'text-slate-400' :
-            e.isToday ? 'text-amber-600 font-bold' :
+            e.isToday ? 'text-amber-600 font-semibold' :
             e.isPast ? 'text-red-500 font-semibold' :
             'text-slate-500';
 
@@ -95,7 +95,7 @@ export default function RelanceTimeline({ etapes, onMarkDone, onMarkIgnore, onMa
                 <p className={`text-xs mt-0.5 ${isIgnored ? 'text-slate-300' : 'text-slate-400'}`}>
                   {fmtDate(e.date_relance)}
                 </p>
-                {e.isToday && <p className="text-xs text-amber-500 font-bold mt-0.5">Aujourd'hui</p>}
+                {e.isToday && <p className="text-xs text-amber-500 font-semibold mt-0.5">Aujourd'hui</p>}
                 {e.isPast && !e.isToday && isPending && <p className="text-xs text-red-500 mt-0.5">En retard</p>}
                 {isDone && <p className="text-xs text-emerald-500 mt-0.5">Fait</p>}
               </div>

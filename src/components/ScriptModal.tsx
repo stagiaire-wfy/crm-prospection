@@ -39,12 +39,12 @@ export default function ScriptModal({ isOpen, onClose }: ScriptModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black bg-opacity-50 p-0 sm:items-center sm:p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        <div className="bg-gradient-to-r from-green-600 to-emerald-600 px-4 py-4 sm:px-6 flex justify-between items-center text-white">
+      <div className="bg-white rounded-xl shadow-sm max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+        <div className="bg-slate-900 px-4 py-4 sm:px-6 flex justify-between items-center text-white">
           <div className="flex items-center gap-3">
             <Phone className="w-6 h-6" />
             <div>
-              <h2 className="text-2xl font-bold">Script de Phoning</h2>
+              <h2 className="text-2xl font-semibold">Script de Phoning</h2>
               {script && <p className="text-sm text-green-100">{script.titre}</p>}
             </div>
           </div>

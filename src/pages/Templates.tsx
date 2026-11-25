@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, X, CreditCard as Edit, Trash2, Mail, MessageCircle, Phone, FileText, Copy, Eye, Send, Code, Type, Check, AlertTriangle, Zap, Paperclip, Filter } from 'lucide-react';
+import { Inbox, Plus, X, CreditCard as Edit, Trash2, Mail, MessageCircle, Phone, FileText, Copy, Eye, Send, Code, Type, Check, AlertTriangle, Zap, Paperclip, Filter } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Template, ScriptPhoning, Contact } from '../types/database';
 import EmailSequences from '../components/EmailSequences';
+import Mailbox from '../components/Mailbox';
+import PageHeader from '../ui/PageHeader';
 import { usePermissions } from '../contexts/PermissionsContext';
 import { useBrand } from '../contexts/BrandContext';
 
@@ -49,7 +51,7 @@ function replaceVariables(content: string, vars: Record<string, string>): string
 export default function Templates() {
   const { canModify, canDelete } = usePermissions();
   const { brand } = useBrand();
-  const [mainTab, setMainTab] = useState<'templates' | 'sequences'>('templates');
+  const [mainTab, setMainTab] = useState<'mailbox' | 'auto' | 'templates'>('mailbox');
   const [templates, setTemplates] = useState<Template[]>([]);
   const [scripts, setScripts] = useState<ScriptPhoning[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -284,43 +286,30 @@ export default function Templates() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Templates & Sequences</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Modeles de communication, scripts et sequences automatiques</p>
-        </div>
-        {mainTab === 'templates' && (
-          <div className="grid grid-cols-2 gap-2 sm:flex">
-            <button onClick={() => { resetScriptForm(); setShowScriptModal(true); }} className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors text-sm font-semibold shadow-sm">
-              <Phone className="w-4 h-4" /> Nouveau script
-            </button>
-            <button onClick={() => { resetTemplateForm(); setShowTemplateModal(true); }} className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors text-sm font-semibold shadow-sm">
-              <Plus className="w-4 h-4" /> Nouveau template
-            </button>
-          </div>
-        )}
+      {/* En-tête */}
+      <PageHeader
+        title="Emailing"
+        subtitle="Écrivez et répondez à la main, ou laissez la prospection automatique relancer vos contacts."
+        actions={mainTab === 'templates' ? <>
+          <button onClick={() => { resetScriptForm(); setShowScriptModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"><Phone className="h-4 w-4" />Nouveau script</button>
+          <button onClick={() => { resetTemplateForm(); setShowTemplateModal(true); }} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800"><Plus className="h-4 w-4" />Nouveau modèle</button>
+        </> : undefined}
+      />
+
+      {/* Modes */}
+      <div className="inline-flex max-w-full overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
+        {([['mailbox', 'Boîte mail', Inbox], ['auto', 'Prospection automatique', Zap], ['templates', 'Modèles & scripts', FileText]] as const).map(([id, label, Icon]) => (
+          <button key={id} onClick={() => setMainTab(id)} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 py-1.5 font-medium transition-colors ${mainTab === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}><Icon className="h-3.5 w-3.5" />{label}</button>
+        ))}
       </div>
 
-      {/* Main tabs */}
-      <div className="flex w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 sm:w-fit">
-        <button
-          onClick={() => setMainTab('templates')}
-          className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold transition-all ${mainTab === 'templates' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-        >
-          <FileText className="w-4 h-4" /> Templates & Scripts
-        </button>
-        <button
-          onClick={() => setMainTab('sequences')}
-          className={`flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold transition-all ${mainTab === 'sequences' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-        >
-          <Zap className="w-4 h-4" /> Sequences auto
-        </button>
-      </div>
+      {mainTab === 'mailbox' ? (
+        <Mailbox templates={templates} />
+      ) : null}
 
-      {mainTab === 'sequences' ? (
+      {mainTab === 'auto' ? (
         <EmailSequences />
-      ) : (
+      ) : mainTab === 'templates' ? (
       <>
       {/* Main content: templates left, preview right */}
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
@@ -339,7 +328,7 @@ export default function Templates() {
           </div>
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
             <Filter className="h-3.5 w-3.5 text-blue-600" />
-            <span className="text-xs font-bold text-slate-600">Filtre</span>
+            <span className="text-xs font-semibold text-slate-600">Filtre</span>
             <select value={templateCategoryFilter} onChange={event => setTemplateCategoryFilter(event.target.value)} className="min-w-0 flex-1 bg-transparent text-xs text-slate-700 outline-none">
               <option value="">Toutes les catégories ({templates.length})</option>
               {categories.map(category => <option key={category} value={category}>{category} ({templates.filter(template => template.categorie === category).length})</option>)}
@@ -356,7 +345,7 @@ export default function Templates() {
                 <div
                   key={template.id}
                   onClick={() => setPreviewTemplate(template)}
-                  className={`bg-white rounded-xl border p-4 cursor-pointer transition-all ${isSelected ? 'border-blue-400 shadow-md ring-2 ring-blue-100' : 'border-slate-200 hover:border-slate-300 hover:shadow-sm'}`}
+                  className={`bg-white rounded-xl border p-4 cursor-pointer transition-all ${isSelected ? 'border-blue-400 shadow-sm ring-2 ring-blue-100' : 'border-slate-200 hover:border-slate-300 hover:shadow-sm'}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -402,9 +391,9 @@ export default function Templates() {
           {/* Scripts section below */}
           <div className="border-t border-slate-200 pt-4">
             <div className="flex flex-col gap-2 mb-3 sm:flex-row sm:items-center sm:justify-between">
-              <h3 className="font-bold text-sm text-slate-900">Scripts de phoning</h3>
+              <h3 className="font-semibold text-sm text-slate-900">Scripts de phoning</h3>
               <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-                <Filter className="h-3.5 w-3.5 text-emerald-600" /><span className="text-[10px] font-bold text-slate-500">Filtre</span>
+                <Filter className="h-3.5 w-3.5 text-emerald-600" /><span className="text-[10px] font-semibold text-slate-500">Filtre</span>
                 <select value={scriptCategoryFilter} onChange={event => setScriptCategoryFilter(event.target.value)} className="max-w-32 bg-transparent text-xs text-slate-700 outline-none">
                   <option value="">Toutes</option>
                   {categories.map(category => <option key={category} value={category}>{category} ({scripts.filter(script => script.categorie === category).length})</option>)}
@@ -418,8 +407,8 @@ export default function Templates() {
                     <div className="flex items-center gap-2 min-w-0">
                       <Phone className={`w-4 h-4 flex-shrink-0 ${script.actif ? 'text-emerald-600' : 'text-slate-400'}`} />
                       <span className="font-medium text-sm text-slate-900 truncate">{script.titre}</span>
-                      {script.categorie && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">{script.categorie}</span>}
-                      {script.actif && <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-bold flex-shrink-0">ACTIF</span>}
+                      {script.categorie && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">{script.categorie}</span>}
+                      {script.actif && <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-semibold flex-shrink-0">ACTIF</span>}
                     </div>
                     <div className="flex gap-0.5 flex-shrink-0">
                       {canModify && <button onClick={() => toggleScriptActif(script)} className={`p-1.5 rounded-lg transition-colors ${script.actif ? 'text-slate-500 hover:bg-slate-100' : 'text-emerald-500 hover:bg-emerald-50'}`} title={script.actif ? 'Desactiver' : 'Activer'}>
@@ -439,7 +428,7 @@ export default function Templates() {
         {/* Preview column */}
         <div className="xl:col-span-3">
           {previewTemplate ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden sticky top-6">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden sticky top-6">
               {/* Preview header */}
               <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50">
                 <div className="flex items-center gap-3">
@@ -447,7 +436,7 @@ export default function Templates() {
                     {(() => { const Icon = getTypeIcon(previewTemplate.type); return <Icon className="w-3.5 h-3.5" />; })()}
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-slate-900">{previewTemplate.titre}</h3>
+                    <h3 className="font-semibold text-sm text-slate-900">{previewTemplate.titre}</h3>
                     <p className="text-xs text-slate-400">Previsualisation en direct</p>
                   </div>
                 </div>
@@ -469,7 +458,7 @@ export default function Templates() {
                   {previewTemplate.type === 'Email' && (
                     <button
                       onClick={() => openSendModal(previewTemplate)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 transition-colors shadow-sm"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition-colors shadow-sm"
                     >
                       <Send className="w-3 h-3" /> Envoyer
                     </button>
@@ -535,14 +524,14 @@ export default function Templates() {
                     ) : (
                       <div className="p-6">
                         {/* SMS / WhatsApp bubble preview */}
-                        <div className={`max-w-sm mx-auto rounded-2xl p-4 ${previewTemplate.type === 'WhatsApp' ? 'bg-emerald-50' : 'bg-orange-50'}`}>
+                        <div className={`max-w-sm mx-auto rounded-xl p-4 ${previewTemplate.type === 'WhatsApp' ? 'bg-emerald-50' : 'bg-orange-50'}`}>
                           <div className="flex items-center gap-2 mb-3">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold ${previewTemplate.type === 'WhatsApp' ? 'bg-emerald-500' : 'bg-orange-500'}`}>
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-semibold ${previewTemplate.type === 'WhatsApp' ? 'bg-emerald-500' : 'bg-orange-500'}`}>
                               W
                             </div>
                             <span className="font-semibold text-sm text-slate-900">WebFitYou</span>
                           </div>
-                          <div className={`rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm ${previewTemplate.type === 'WhatsApp' ? 'bg-white' : 'bg-white'}`}>
+                          <div className={`rounded-xl rounded-tl-sm px-4 py-3 shadow-sm ${previewTemplate.type === 'WhatsApp' ? 'bg-white' : 'bg-white'}`}>
                             <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
                               {replaceVariables(previewTemplate.contenu, getPreviewVariables())}
                             </p>
@@ -566,7 +555,7 @@ export default function Templates() {
               {/* Variables bar */}
               {previewTemplate.variables.length > 0 && (
                 <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Variables dynamiques</p>
+                  <p className="text-[10px] font-semibold text-slate-400 mb-1.5">Variables dynamiques</p>
                   <div className="flex flex-wrap gap-2">
                     {previewTemplate.variables.map(v => (
                       <div key={v} className="flex items-center gap-1.5 text-xs">
@@ -580,8 +569,8 @@ export default function Templates() {
               )}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center py-24 px-6 text-center sticky top-6">
-              <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mb-4">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col items-center justify-center py-24 px-6 text-center sticky top-6">
+              <div className="w-16 h-16 bg-slate-100 rounded-xl flex items-center justify-center mb-4">
                 <Eye className="w-8 h-8 text-slate-300" />
               </div>
               <p className="text-slate-600 font-semibold">Selectionnez un template</p>
@@ -594,20 +583,20 @@ export default function Templates() {
       {/* Template Modal */}
       {showTemplateModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-sm max-w-3xl w-full max-h-[92vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
-              <h2 className="text-lg font-bold text-slate-900">{editingTemplate ? 'Modifier le template' : 'Nouveau template'}</h2>
+              <h2 className="text-lg font-semibold text-slate-900">{editingTemplate ? 'Modifier le template' : 'Nouveau template'}</h2>
               <button onClick={() => { setShowTemplateModal(false); resetTemplateForm(); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleTemplateSubmit} className="p-4 space-y-5 sm:p-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Titre interne *</label>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Titre interne *</label>
                   <input required type="text" value={templateForm.titre} onChange={e => setTemplateForm({ ...templateForm, titre: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Ex: Premier contact commercial" />
                   <p className="mt-1 text-[11px] text-slate-400">Visible uniquement dans le CRM pour retrouver le modèle.</p>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Type *</label>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Type *</label>
                   <div className="flex gap-2">
                     {TYPES.map(type => {
                       const Icon = getTypeIcon(type);
@@ -623,21 +612,21 @@ export default function Templates() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Catégorie de classement</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Catégorie de classement</label>
                 <input type="text" list="template-category-options" value={templateForm.categorie} onChange={event => setTemplateForm({ ...templateForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
                 <datalist id="template-category-options">{categories.map(category => <option key={category} value={category} />)}</datalist>
                 <p className="mt-1 text-[11px] text-slate-400">Cette information sert uniquement à filtrer et organiser le CRM.</p>
               </div>
               {templateForm.type === 'Email' && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Objet du mail *</label>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Objet du mail *</label>
                   <input required type="text" value={templateForm.objet} onChange={e => setTemplateForm({ ...templateForm, objet: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Ex: Une idée pour développer votre visibilité" />
                   <p className="mt-1 text-[11px] text-slate-400">C’est cet objet que le destinataire verra dans sa boîte mail.</p>
                 </div>
               )}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide">Contenu *</label>
+                  <label className="block text-xs font-semibold text-slate-500 ">Contenu *</label>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] text-slate-400">Supporte HTML pour les emails</span>
                     <Type className="w-3 h-3 text-slate-400" />
@@ -671,7 +660,7 @@ export default function Templates() {
               )}
               <div className="flex gap-3 pt-1">
                 <button type="button" onClick={() => { setShowTemplateModal(false); resetTemplateForm(); }} className="flex-1 px-4 py-2.5 border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 text-sm font-medium transition-colors">Annuler</button>
-                <button type="submit" className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm">{editingTemplate ? 'Enregistrer' : 'Creer'}</button>
+                <button type="submit" className="flex-1 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm">{editingTemplate ? 'Enregistrer' : 'Creer'}</button>
               </div>
             </form>
           </div>
@@ -681,23 +670,23 @@ export default function Templates() {
       {/* Script Modal */}
       {showScriptModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-sm max-w-2xl w-full max-h-[92vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
-              <h2 className="text-lg font-bold text-slate-900">{editingScript ? 'Modifier le script' : 'Nouveau script'}</h2>
+              <h2 className="text-lg font-semibold text-slate-900">{editingScript ? 'Modifier le script' : 'Nouveau script'}</h2>
               <button onClick={() => { setShowScriptModal(false); resetScriptForm(); }} className="p-2 hover:bg-slate-100 rounded-xl transition-colors"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleScriptSubmit} className="p-4 space-y-5 sm:p-6">
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Titre *</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Titre *</label>
                 <input required type="text" value={scriptForm.titre} onChange={e => setScriptForm({ ...scriptForm, titre: e.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Script d'appel commercial B2B" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Catégorie de classement</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Catégorie de classement</label>
                 <input type="text" list="script-category-options" value={scriptForm.categorie} onChange={event => setScriptForm({ ...scriptForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
                 <datalist id="script-category-options">{categories.map(category => <option key={category} value={category} />)}</datalist>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Contenu *</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Contenu *</label>
                 <textarea required value={scriptForm.contenu} onChange={e => setScriptForm({ ...scriptForm, contenu: e.target.value })} rows={16} className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none font-mono leading-relaxed" placeholder="INTRODUCTION\n-----------\nBonjour [prenom]..." />
               </div>
               <label className="flex items-center gap-2">
@@ -716,14 +705,14 @@ export default function Templates() {
       {/* Send Email Modal */}
       {showSendModal && previewTemplate && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-sm max-w-xl w-full max-h-[92vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex justify-between items-center rounded-t-2xl z-10">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 bg-blue-100 rounded-xl flex items-center justify-center">
                   <Send className="w-4 h-4 text-blue-600" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">Envoyer un email</h2>
+                  <h2 className="text-base font-semibold text-slate-900">Envoyer un email</h2>
                   <p className="text-xs text-slate-500">depuis {brand.code === 'epiderme_ai' ? (emailSenders.find(sender => sender.code === sendSenderCode)?.from_email || 'expéditeur à sélectionner') : brand.from_email}</p>
                 </div>
               </div>
@@ -732,7 +721,7 @@ export default function Templates() {
             <div className="p-4 space-y-4 sm:p-6">
               {/* Contact selection */}
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Contact (optionnel)</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Contact (optionnel)</label>
                 <select value={sendContactId} onChange={e => handleContactSelect(e.target.value)} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white">
                   <option value="">-- Saisie manuelle --</option>
                   {contacts.filter(c => c.email).map(c => (
@@ -741,12 +730,12 @@ export default function Templates() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Destinataire *</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Destinataire *</label>
                 <input type="email" required value={sendTo} onChange={e => setSendTo(e.target.value)} placeholder="email@exemple.com" className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               {brand.code === 'epiderme_ai' && (
                 <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
-                  <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-violet-700">Expéditeur *</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-violet-700">Expéditeur *</label>
                   <select required value={sendSenderCode} onChange={event => setSendSenderCode(event.target.value)} className="w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm">
                     <option value="">Choisir France ou Israël…</option>
                     {emailSenders.map(sender => <option key={sender.code} value={sender.code}>{sender.country === 'Israël' ? '🇮🇱' : '🇫🇷'} {sender.from_name} — {sender.from_email} via {sender.provider === 'gmail' ? 'Gmail' : 'Resend'}</option>)}
@@ -755,11 +744,11 @@ export default function Templates() {
                 </div>
               )}
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Objet *</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Objet *</label>
                 <input type="text" required value={sendSubject} onChange={e => setSendSubject(e.target.value)} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wide">Pièce jointe (optionnelle)</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Pièce jointe (optionnelle)</label>
                 {sendAttachment ? (
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5">
                     <div className="flex min-w-0 items-center gap-2">
@@ -824,7 +813,7 @@ export default function Templates() {
                 <button
                   onClick={handleSendEmail}
                   disabled={sending || !sendTo || !sendSubject}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {sending ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Send className="w-4 h-4" />}
                   {sending ? 'Envoi...' : 'Envoyer'}
@@ -835,7 +824,7 @@ export default function Templates() {
         </div>
       )}
       </>
-      )}
+      ) : null}
     </div>
   );
 }

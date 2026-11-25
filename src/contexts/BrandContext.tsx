@@ -6,7 +6,7 @@ const WEBFITYOU: Brand = {
   id: '11111111-1111-4111-8111-111111111111',
   code: 'webfityou',
   name: 'WebFitYou',
-  logo_url: 'https://ptzpnswtgevfxfeosjfj.supabase.co/storage/v1/object/public/Images/Webfityou-logo-seo-siteweb-ia-complet.png',
+  logo_url: '/brand/webfityou-symbol.png',
   accent_color: '#2563eb',
   email_provider: 'gmail',
   from_name: 'WebFitYou',
@@ -49,10 +49,25 @@ export function BrandProvider({ profile, children }: { profile: Profile | null; 
     return () => { cancelled = true; };
   }, [profile]);
 
-  const brand = useMemo(
-    () => brands.find(item => item.id === activeBrandId) || brands.find(item => item.id === profile?.active_brand_id) || brands[0] || WEBFITYOU,
-    [activeBrandId, brands, profile?.active_brand_id],
-  );
+  const brand = useMemo(() => {
+    const found = brands.find(item => item.id === activeBrandId) || brands.find(item => item.id === profile?.active_brand_id) || brands[0] || WEBFITYOU;
+    // Le logo officiel de WebFitYou est embarqué dans l'application, quelle que soit l'URL enregistrée en base.
+    if (found.code === 'webfityou') return { ...found, logo_url: WEBFITYOU.logo_url };
+    // Logo officiel d'Epiderme AI embarqué dans l'application.
+    if (found.code === 'epiderme-ai' || found.code === 'epiderme' || /epiderme/i.test(found.name)) return { ...found, logo_url: '/brand/epiderme-symbol.png' };
+    return found;
+  }, [activeBrandId, brands, profile?.active_brand_id]);
+
+  // Onglet du navigateur : icône et titre de la marque active.
+  useEffect(() => {
+    const isEpiderme = brand.logo_url === '/brand/epiderme-symbol.png';
+    const href = isEpiderme ? '/brand/epiderme-favicon.png' : '/brand/favicon.png';
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+    link.type = 'image/png';
+    link.href = href;
+    document.title = `${brand.name} CRM`;
+  }, [brand]);
 
   const switchBrand = async (code: string) => {
     if (code === brand.code || switching) return;

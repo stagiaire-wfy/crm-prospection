@@ -285,13 +285,13 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Programmation d'appels</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">File d'appels</h1>
           <p className="text-slate-500 text-sm mt-0.5">{liste.length} contact{liste.length > 1 ? 's' : ''} à appeler</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => { setShowBulkAdd(open => !open); setShowAdd(false); setBulkError(''); }}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm shadow-blue-500/30"
+            className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm "
           >
             <SlidersHorizontal className="w-4 h-4" />
             Créer avec des filtres
@@ -308,7 +308,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
 
       {/* Filtered bulk add panel */}
       {showBulkAdd && (
-        <div className="bg-white rounded-2xl border border-blue-200 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-blue-200 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-4">
             <div>
               <h3 className="font-semibold text-slate-900 flex items-center gap-2">
@@ -367,7 +367,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
 
             <div className="flex items-center justify-between gap-3 pt-1">
               <p className="text-sm text-slate-600">
-                <span className="font-bold text-slate-900">{bulkMatches.length}</span> résultat{bulkMatches.length > 1 ? 's' : ''} · <span className="font-semibold text-blue-700">{bulkSelected.size} sélectionné{bulkSelected.size > 1 ? 's' : ''}</span>
+                <span className="font-semibold text-slate-900">{bulkMatches.length}</span> résultat{bulkMatches.length > 1 ? 's' : ''} · <span className="font-semibold text-blue-700">{bulkSelected.size} sélectionné{bulkSelected.size > 1 ? 's' : ''}</span>
               </p>
               <button onClick={resetBulkFilters} className="text-xs text-slate-500 hover:text-blue-700">Réinitialiser les filtres</button>
             </div>
@@ -380,7 +380,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
                   onChange={event => setBulkSelected(event.target.checked ? new Set(bulkMatches.map(contact => contact.id)) : new Set())}
                   className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                 />
-                <span className="text-xs font-bold text-slate-600 uppercase tracking-wide">Tout sélectionner</span>
+                <span className="text-xs font-semibold text-slate-600 ">Tout sélectionner</span>
               </label>
               <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
                 {bulkMatches.length === 0 ? (
@@ -413,7 +413,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
               <button
                 onClick={addFilteredContacts}
                 disabled={bulkSelected.size === 0 || bulkAdding}
-                className="sm:flex-[2] flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="sm:flex-[2] flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {bulkAdding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Users className="w-4 h-4" />}
                 Ajouter {bulkSelected.size} contact{bulkSelected.size > 1 ? 's' : ''} à la liste
@@ -425,14 +425,14 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
 
       {/* Add contact panel */}
       {showAdd && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
           <h3 className="font-semibold text-slate-900 text-sm">Ajouter à la liste d'appels</h3>
           <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5 uppercase tracking-wide">Contact</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Contact</label>
             <ContactSearchSelect contacts={contacts} value={addContactId} onChange={setAddContactId} required />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5 uppercase tracking-wide">Note de préparation (optionnel)</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Note de préparation (optionnel)</label>
             <textarea
               value={addNotes}
               onChange={e => setAddNotes(e.target.value)}
@@ -443,22 +443,22 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
           </div>
           <div className="flex gap-3">
             <button onClick={() => { setShowAdd(false); setAddContactId(''); setAddNotes(''); }} className="flex-1 px-4 py-2 border border-slate-200 text-slate-700 rounded-xl text-sm hover:bg-slate-50 transition-colors">Annuler</button>
-            <button onClick={addContact} disabled={!addContactId} className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50">Ajouter</button>
+            <button onClick={addContact} disabled={!addContactId} className="flex-1 px-4 py-2 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition-colors disabled:opacity-50">Ajouter</button>
           </div>
         </div>
       )}
 
       {/* Active call banner */}
       {activeCallId && activeItem && (
-        <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-5 text-white shadow-lg shadow-emerald-500/20">
+        <div className="bg-slate-900 rounded-xl p-5 text-white shadow-sm ">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
                 <Phone className="w-6 h-6 animate-pulse" />
               </div>
               <div>
-                <p className="text-emerald-100 text-xs font-semibold uppercase tracking-wider mb-0.5">Appel en cours</p>
-                <p className="text-xl font-bold leading-tight">
+                <p className="text-emerald-100 text-xs font-semibold mb-0.5">Appel en cours</p>
+                <p className="text-xl font-semibold leading-tight">
                   {activeItem.contact?.prenom} {activeItem.contact?.nom}
                 </p>
                 {activeItem.contact?.entreprise && (
@@ -467,7 +467,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
               </div>
             </div>
             <div className="text-right">
-              <p className="text-4xl font-bold font-mono tracking-widest">{fmtChrono(elapsed)}</p>
+              <p className="text-4xl font-semibold font-mono ">{fmtChrono(elapsed)}</p>
               <button
                 onClick={() => stopCall(activeItem)}
                 className="mt-2 flex items-center gap-2 px-4 py-2 bg-white text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-50 transition-colors"
@@ -479,7 +479,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
           </div>
           {activeItem.notes_prep && (
             <div className="mt-4 pt-4 border-t border-white/20">
-              <p className="text-xs font-semibold text-emerald-200 uppercase tracking-wider mb-1">Préparation</p>
+              <p className="text-xs font-semibold text-emerald-200 mb-1">Préparation</p>
               <p className="text-sm text-emerald-100">{activeItem.notes_prep}</p>
             </div>
           )}
@@ -507,8 +507,8 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
 
       {/* List */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center py-20 text-center px-6">
-          <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mb-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col items-center justify-center py-20 text-center px-6">
+          <div className="w-16 h-16 bg-slate-100 rounded-xl flex items-center justify-center mb-4">
             <Phone className="w-8 h-8 text-slate-300" />
           </div>
           <p className="text-slate-600 font-semibold">Aucun appel programmé</p>
@@ -523,9 +523,9 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
             return (
               <div
                 key={item.id}
-                className={`bg-white rounded-2xl border transition-all ${
+                className={`bg-white rounded-xl border transition-all ${
                   isActive
-                    ? 'border-emerald-300 shadow-md shadow-emerald-100'
+                    ? 'border-emerald-300 shadow-sm shadow-emerald-100'
                     : 'border-slate-200 shadow-sm hover:border-slate-300'
                 }`}
               >
@@ -539,7 +539,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
                     >
                       <ChevronUp className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-xs font-bold text-slate-400 text-center leading-none">{idx + 1}</span>
+                    <span className="text-xs font-semibold text-slate-400 text-center leading-none">{idx + 1}</span>
                     <button
                       onClick={() => moveItem(item.id, 'down')}
                       disabled={!canModify || idx === filtered.length - 1 || !!activeCallId}
@@ -550,7 +550,7 @@ export default function ProgrammationAppels({ onOpenContact }: { onOpenContact?:
                   </div>
 
                   {/* Avatar */}
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0 ${
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm font-semibold flex-shrink-0 ${
                     isActive ? 'bg-emerald-600' : 'bg-blue-600'
                   }`}>
                     {initials}

@@ -208,16 +208,16 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Pointage</h1>
-        <p className="text-slate-500 mt-1">Suivi du temps de travail et de la prospection commerciale · {timezone}</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Pointage</h1>
+        <p className="mt-1 text-sm text-slate-500">Suivi du temps de travail et de la prospection commerciale · {timezone}</p>
       </div>
 
       {/* Type selector + Timer card */}
-      <div className={`rounded-2xl border-2 p-4 text-center transition-all duration-300 sm:p-8 ${
+      <div className={`rounded-xl border-2 p-4 text-center transition-all duration-300 sm:p-8 ${
         activeSession
           ? isProspection
-            ? 'border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50 shadow-lg shadow-emerald-100'
-            : 'border-blue-300 bg-gradient-to-br from-blue-50 to-sky-50 shadow-lg shadow-blue-100'
+            ? 'border-emerald-300 bg-slate-50 shadow-sm shadow-emerald-100'
+            : 'border-blue-300 bg-slate-50 shadow-sm shadow-blue-100'
           : 'border-slate-200 bg-white'
       }`}>
 
@@ -256,7 +256,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
               ? <Phone className="w-5 h-5 text-emerald-600 animate-pulse" />
               : <Timer className="w-5 h-5 text-blue-600 animate-pulse" />
             }
-            <span className={`text-sm font-semibold uppercase tracking-widest ${isProspection ? 'text-emerald-600' : 'text-blue-600'}`}>
+            <span className={`text-sm font-semibold  ${isProspection ? 'text-emerald-600' : 'text-blue-600'}`}>
               {isProspection ? 'Appels & Prospection en cours' : 'Session de travail en cours'}
             </span>
           </div>
@@ -265,11 +265,11 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
         {!activeSession && (
           <div className="flex items-center justify-center gap-2 mb-2">
             <Timer className="w-5 h-5 text-slate-400" />
-            <span className="text-sm font-semibold uppercase tracking-widest text-slate-400">Prêt à démarrer</span>
+            <span className="text-sm font-semibold text-slate-400">Prêt à démarrer</span>
           </div>
         )}
 
-        <div className={`text-4xl font-bold tracking-tight mb-2 transition-all sm:text-6xl ${
+        <div className={`text-4xl font-semibold tracking-tight mb-2 transition-all sm:text-6xl ${
           activeSession
             ? isProspection ? 'text-emerald-700' : 'text-blue-700'
             : 'text-slate-300'
@@ -287,10 +287,10 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
           {!activeSession ? (
             <button
               onClick={startSession}
-              className={`flex items-center gap-3 px-8 py-4 text-white rounded-2xl font-semibold text-lg transition-all shadow-lg hover:scale-105 ${
+              className={`flex items-center gap-3 px-8 py-4 text-white rounded-xl font-semibold text-lg transition-all shadow-sm hover:scale-105 ${
                 selectedType === 'prospection'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/30 hover:shadow-emerald-500/50'
-                  : 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/30 hover:shadow-blue-500/50'
+                  ? 'bg-emerald-600 hover:bg-emerald-700  hover:'
+                  : 'bg-slate-900 hover:bg-slate-800  hover:'
               }`}
             >
               <Play className="w-6 h-6" />
@@ -299,7 +299,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
           ) : (
             <button
               onClick={stopSession}
-              className="flex items-center gap-3 px-8 py-4 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-semibold text-lg transition-all shadow-lg shadow-red-500/30 hover:scale-105"
+              className="flex items-center gap-3 px-8 py-4 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold text-lg transition-all shadow-sm hover:scale-105"
             >
               <Square className="w-6 h-6" />
               Terminer la session
@@ -310,36 +310,36 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
 
       {/* Stats aujourd'hui */}
       <div>
-        <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">Aujourd'hui</h2>
+        <h2 className="text-sm font-semibold text-slate-500 mb-3">Aujourd'hui</h2>
         <div className="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-3 sm:gap-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-slate-100 rounded-lg flex items-center justify-center">
                 <Clock className="w-4 h-4 text-slate-600" />
               </div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total</span>
+              <span className="text-xs font-semibold text-slate-500 ">Total</span>
             </div>
-            <p className="text-2xl font-bold text-slate-900">{fmtDuration(todayTotal)}</p>
+            <p className="text-2xl font-semibold text-slate-900">{fmtDuration(todayTotal)}</p>
             <p className="text-xs text-slate-400 mt-0.5">temps cumulé</p>
           </div>
-          <div className="bg-white rounded-2xl border border-blue-100 shadow-sm p-5">
+          <div className="bg-white rounded-xl border border-blue-100 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-blue-100 rounded-lg flex items-center justify-center">
                 <Briefcase className="w-4 h-4 text-blue-600" />
               </div>
-              <span className="text-xs font-semibold text-blue-500 uppercase tracking-wide">Travail</span>
+              <span className="text-xs font-semibold text-blue-500 ">Travail</span>
             </div>
-            <p className="text-2xl font-bold text-blue-700">{fmtDuration(todayTravail)}</p>
+            <p className="text-2xl font-semibold text-blue-700">{fmtDuration(todayTravail)}</p>
             <p className="text-xs text-blue-400 mt-0.5">{pct(todayTravail, todayTotal)}% du total</p>
           </div>
-          <div className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-5">
+          <div className="bg-white rounded-xl border border-emerald-100 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-emerald-100 rounded-lg flex items-center justify-center">
                 <Phone className="w-4 h-4 text-emerald-600" />
               </div>
-              <span className="text-xs font-semibold text-emerald-500 uppercase tracking-wide">Prospection</span>
+              <span className="text-xs font-semibold text-emerald-500 ">Prospection</span>
             </div>
-            <p className="text-2xl font-bold text-emerald-700">{fmtDuration(todayProspection)}</p>
+            <p className="text-2xl font-semibold text-emerald-700">{fmtDuration(todayProspection)}</p>
             <p className="text-xs text-emerald-400 mt-0.5">{pct(todayProspection, todayTotal)}% du total</p>
           </div>
         </div>
@@ -383,42 +383,42 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
 
       {/* Stats semaine */}
       <div>
-        <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">Cette semaine</h2>
+        <h2 className="text-sm font-semibold text-slate-500 mb-3">Cette semaine</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-slate-100 rounded-lg flex items-center justify-center">
                 <BarChart2 className="w-4 h-4 text-slate-600" />
               </div>
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total semaine</span>
+              <span className="text-xs font-semibold text-slate-500 ">Total semaine</span>
             </div>
-            <p className="text-2xl font-bold text-slate-900">{fmtDuration(weekTotal)}</p>
+            <p className="text-2xl font-semibold text-slate-900">{fmtDuration(weekTotal)}</p>
           </div>
-          <div className="bg-white rounded-2xl border border-blue-100 shadow-sm p-5">
+          <div className="bg-white rounded-xl border border-blue-100 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-blue-100 rounded-lg flex items-center justify-center">
                 <Briefcase className="w-4 h-4 text-blue-600" />
               </div>
-              <span className="text-xs font-semibold text-blue-500 uppercase tracking-wide">Travail</span>
+              <span className="text-xs font-semibold text-blue-500 ">Travail</span>
             </div>
-            <p className="text-2xl font-bold text-blue-700">{fmtDuration(weekTravail)}</p>
+            <p className="text-2xl font-semibold text-blue-700">{fmtDuration(weekTravail)}</p>
             <p className="text-xs text-blue-400 mt-0.5">{pct(weekTravail, weekTotal)}% du total</p>
           </div>
-          <div className="bg-white rounded-2xl border border-emerald-100 shadow-sm p-5">
+          <div className="bg-white rounded-xl border border-emerald-100 shadow-sm p-5">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 bg-emerald-100 rounded-lg flex items-center justify-center">
                 <TrendingUp className="w-4 h-4 text-emerald-600" />
               </div>
-              <span className="text-xs font-semibold text-emerald-500 uppercase tracking-wide">Prospection</span>
+              <span className="text-xs font-semibold text-emerald-500 ">Prospection</span>
             </div>
-            <p className="text-2xl font-bold text-emerald-700">{fmtDuration(weekProspection)}</p>
+            <p className="text-2xl font-semibold text-emerald-700">{fmtDuration(weekProspection)}</p>
             <p className="text-xs text-emerald-400 mt-0.5">{pct(weekProspection, weekTotal)}% du total</p>
           </div>
         </div>
       </div>
 
       {/* Sessions list */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Clock className="w-5 h-5 text-slate-600" />
@@ -472,7 +472,7 @@ export default function Pointage({ timezone: requestedTimezone }: { timezone?: s
                           {fmtDuration(dayProspection)}
                         </span>
                       )}
-                      <span className="text-sm font-bold text-slate-700">{fmtDuration(dayTotal)}</span>
+                      <span className="text-sm font-semibold text-slate-700">{fmtDuration(dayTotal)}</span>
                     </div>
                   </button>
 

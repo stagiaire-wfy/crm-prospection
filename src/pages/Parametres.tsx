@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Target, Save, Brain, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import InfoTip from '../ui/InfoTip';
 import type { Objectif } from '../types/database';
 
 const AI_MODELS = [
@@ -13,7 +14,7 @@ const AI_MODELS = [
   { id: 'google/gemini-pro-1.5', label: 'Gemini Pro 1.5', desc: 'Polyvalent, bonne qualite' },
 ];
 
-export default function Parametres() {
+export default function Parametres({ section }: { section?: 'objectifs' | 'ia' } = {}) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [objectif, setObjectif] = useState<Objectif | null>(null);
@@ -121,27 +122,22 @@ export default function Parametres() {
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Parametres</h1>
-        <p className="text-sm text-slate-500 mt-0.5">Configurez vos objectifs et integrations</p>
-      </div>
-
+    <div className="space-y-6">
       {/* AI Configuration */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+      {section !== 'objectifs' && <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6">
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-11 h-11 bg-gradient-to-br from-violet-500 to-blue-600 rounded-xl flex items-center justify-center">
+          <div className="w-11 h-11 bg-slate-900 rounded-xl flex items-center justify-center">
             <Brain className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Intelligence Artificielle</h2>
+            <h2 className="text-lg font-semibold text-slate-900">Intelligence Artificielle</h2>
             <p className="text-xs text-slate-500">Configuration OpenRouter pour la reecriture des emails de sequence</p>
           </div>
         </div>
 
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wide">Cle API OpenRouter *</label>
+            <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-slate-700">Clé API OpenRouter <InfoTip text="Mot de passe qui autorise le CRM à utiliser l'IA via OpenRouter. Créez-le sur openrouter.ai/keys ; il n'est jamais affiché aux autres utilisateurs." /></label>
             <input
               type="password"
               value={openrouterKey}
@@ -155,7 +151,7 @@ export default function Parametres() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wide">Modele IA</label>
+            <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-slate-700">Modèle IA <InfoTip text="Le modèle réécrit vos emails. Un modèle plus puissant écrit mieux mais coûte plus cher ; GPT-4o est un bon compromis." /></label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {AI_MODELS.map(m => (
                 <button
@@ -186,22 +182,22 @@ export default function Parametres() {
           <button
             onClick={handleSaveAi}
             disabled={savingAi || !openrouterKey}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50"
+            className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50"
           >
             {aiSaved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
             {aiSaved ? 'Sauvegarde !' : savingAi ? 'Sauvegarde...' : 'Sauvegarder la config IA'}
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* Objectifs */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+      {section !== 'ia' && <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6">
         <div className="flex items-center gap-3 mb-5">
           <div className="w-11 h-11 bg-blue-100 rounded-xl flex items-center justify-center">
             <Target className="w-5 h-5 text-blue-600" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Objectifs du jour</h2>
+            <h2 className="text-lg font-semibold text-slate-900">Objectifs du jour</h2>
             <p className="text-xs text-slate-500">Definissez vos objectifs d'activite quotidienne</p>
           </div>
         </div>
@@ -209,7 +205,7 @@ export default function Parametres() {
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wide">Appels / jour</label>
+              <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-slate-700">Appels par jour <InfoTip text="Objectif quotidien affiché sur le tableau de bord. La barre passe au vert quand il est atteint." /></label>
               <input
                 type="number"
                 min="0"
@@ -220,7 +216,7 @@ export default function Parametres() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1.5 uppercase tracking-wide">Messages / jour</label>
+              <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-slate-700">Messages par jour <InfoTip text="Emails, WhatsApp et SMS envoyés dans la journée." /></label>
               <input
                 type="number"
                 min="0"
@@ -234,19 +230,19 @@ export default function Parametres() {
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between">
             <span className="text-sm text-slate-600">Total interactions cible</span>
-            <span className="text-lg font-bold text-slate-900">{formData.appels_objectif + formData.messages_objectif}</span>
+            <span className="text-lg font-semibold text-slate-900">{formData.appels_objectif + formData.messages_objectif}</span>
           </div>
 
           <button
             type="submit"
             disabled={saving}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50"
+            className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
             {saving ? 'Sauvegarde...' : 'Sauvegarder les objectifs'}
           </button>
         </form>
-      </div>
+      </div>}
     </div>
   );
 }

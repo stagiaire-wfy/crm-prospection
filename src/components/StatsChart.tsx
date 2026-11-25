@@ -236,7 +236,7 @@ export default function StatsChart({ interactions, selectedDate, filterPeriod }:
 
   return (
     <>
-      <div className="bg-white rounded-xl shadow-md p-4">
+      <div className="bg-white rounded-xl shadow-sm p-4">
         <div className="flex items-center justify-between mb-3">
           <div>
             <h3 className="text-sm font-semibold text-gray-800">Evolution des canaux</h3>
@@ -280,10 +280,10 @@ export default function StatsChart({ interactions, selectedDate, filterPeriod }:
 
       {expanded && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setExpanded(false)}>
-          <div className="max-h-[92vh] w-[94vw] max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:w-[90vw] sm:p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[92vh] w-[94vw] max-w-4xl overflow-y-auto rounded-xl bg-white p-4 shadow-sm sm:w-[90vw] sm:p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-xl font-bold text-gray-800">Evolution des canaux de communication</h2>
+                <h2 className="text-xl font-semibold text-gray-800">Evolution des canaux de communication</h2>
                 <p className="text-sm text-gray-500 capitalize">{periodLabel}</p>
               </div>
               <button
@@ -329,7 +329,7 @@ export default function StatsChart({ interactions, selectedDate, filterPeriod }:
                   <div key={channel} className="text-center">
                     <div className="w-3 h-3 rounded-full mx-auto mb-1" style={{ background: CHANNEL_COLORS[channel] }} />
                     <p className="text-xs text-gray-500">{channel}</p>
-                    <p className="text-lg font-bold text-gray-800">{total}</p>
+                    <p className="text-lg font-semibold text-gray-800">{total}</p>
                   </div>
                 );
               })}

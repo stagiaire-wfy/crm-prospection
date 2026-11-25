@@ -3,6 +3,7 @@ import { X, Phone, Mail, MessageCircle, Clock, Check, Plus, Sparkles, ChevronDow
 import { supabase } from '../lib/supabase';
 import type { Contact, Interaction, Template } from '../types/database';
 import { useBrand } from '../contexts/BrandContext';
+import { MoodPicker } from './MoodPicker';
 
 const TYPES = ['Appel', 'Email', 'WhatsApp', 'SMS', 'Facebook', 'Instagram'] as const;
 const RESULTATS = ['Pas de réponse', 'Répondu', 'Intéressé', 'Non intéressé', 'Relance'] as const;
@@ -71,6 +72,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
   const [type, setType] = useState<Interaction['type']>(initialType);
   const [resultat, setResultat] = useState<Interaction['resultat']>('');
   const [notes, setNotes] = useState('');
+  const [qualite, setQualite] = useState<number | null>(null);
   const [duree, setDuree] = useState(initialDuration);
   const [addTask, setAddTask] = useState(false);
   const [taskTitre, setTaskTitre] = useState('');
@@ -165,7 +167,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
   };
 
   const handleSave = async () => {
-    if (!notes.trim() && !resultat) return;
+    if (!notes.trim() && !resultat && !qualite) return;
     setSaving(true);
     try {
       await supabase.from('interactions').insert([{
@@ -175,6 +177,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
         duree,
         resultat: resultat || '',
         notes: notes.trim(),
+        qualite,
       }]);
 
       await supabase.from('contacts').update({ derniere_interaction: new Date().toISOString() }).eq('id', contact.id);
@@ -202,15 +205,15 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-sm w-full max-w-lg max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-slate-100 px-4 py-4 sm:px-6 flex items-center justify-between rounded-t-2xl z-10">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-sm font-semibold flex-shrink-0">
               {initials}
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 leading-tight">Note d'interaction</h2>
+              <h2 className="text-base font-semibold text-slate-900 leading-tight">Note d'interaction</h2>
               <p className="text-xs text-slate-500">{contact.prenom} {contact.nom} · {contact.entreprise}</p>
             </div>
           </div>
@@ -272,7 +275,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
 
           {/* Type */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Type</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-2">Type</label>
             <div className="flex flex-wrap gap-2">
               {TYPES.map(t => {
                 const Icon = TYPE_ICONS[t] || MessageCircle;
@@ -297,7 +300,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 text-slate-500">
               <Clock className="w-4 h-4" />
-              <span className="text-xs font-semibold uppercase tracking-wide">Duree</span>
+              <span className="text-xs font-semibold ">Duree</span>
             </div>
             <input
               type="number"
@@ -311,7 +314,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
 
           {/* Result */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Resultat</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-2">Resultat</label>
             <div className="flex flex-wrap gap-2">
               {RESULTATS.map(r => (
                 <button
@@ -329,9 +332,15 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
             </div>
           </div>
 
+          {/* Qualité */}
+          <div>
+            <label className="mb-2 block text-xs font-semibold text-slate-500">Qualité de l'échange <span className="font-normal text-slate-400">(1 clic)</span></label>
+            <MoodPicker value={qualite} onChange={setQualite} />
+          </div>
+
           {/* Notes */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Notes</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-2">Notes</label>
             <textarea
               value={notes}
               onChange={e => handleNotesChange(e.target.value)}
@@ -348,7 +357,7 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
                 <Sparkles className="w-4 h-4 text-amber-600" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-amber-700 uppercase tracking-wide mb-1">Suggestion de tache</p>
+                <p className="text-xs font-semibold text-amber-700 mb-1">Suggestion de tache</p>
                 <p className="text-sm text-amber-800 leading-snug">{aiSuggestion}</p>
               </div>
               <div className="flex gap-2 flex-shrink-0">
@@ -428,8 +437,8 @@ export default function QuickInteractionModal({ contact, initialDuration = 0, in
             </button>
             <button
               onClick={handleSave}
-              disabled={saving || (!notes.trim() && !resultat)}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={saving || (!notes.trim() && !resultat && !qualite)}
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 text-white rounded-xl hover:bg-slate-800 text-sm font-semibold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {saving ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Check className="w-4 h-4" />}
               Enregistrer

@@ -138,7 +138,7 @@ export default function ContactAddressMap({ contact, onContactUpdated }: Props) 
           <button
             type="submit"
             disabled={searching}
-            className="px-3 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 transition-colors disabled:opacity-60 flex items-center gap-1.5"
+            className="px-3 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold hover:bg-slate-800 transition-colors disabled:opacity-60 flex items-center gap-1.5"
           >
             {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
             Chercher
@@ -146,7 +146,7 @@ export default function ContactAddressMap({ contact, onContactUpdated }: Props) 
         </form>
 
         {showResults && results.length > 0 && (
-          <ul className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto">
+          <ul className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-sm max-h-56 overflow-y-auto">
             {results.map((r, idx) => (
               <li key={idx}>
                 <button
@@ -162,7 +162,7 @@ export default function ContactAddressMap({ contact, onContactUpdated }: Props) 
           </ul>
         )}
         {showResults && results.length === 0 && !searching && (
-          <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg px-3 py-2 text-xs text-slate-400">
+          <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-sm px-3 py-2 text-xs text-slate-400">
             Aucun résultat
           </div>
         )}
