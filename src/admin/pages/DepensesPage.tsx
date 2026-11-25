@@ -5,6 +5,8 @@ import InfoTip from '../../ui/InfoTip';
 import { supabase } from '../../lib/supabase';
 import { useBrand } from '../../contexts/BrandContext';
 import { SeriesChart, Donut } from '../../components/charts';
+import { ServiceLogo, ServicePicker } from '../../components/ServiceLogo';
+import { detectService, type Service } from '../../lib/services';
 
 type Frequence = 'mensuel' | 'trimestriel' | 'annuel' | 'ponctuel';
 type Depense = {
@@ -92,6 +94,9 @@ export function DepensesPage() {
     setForm({ libelle: d.libelle, categorie: d.categorie, fournisseur: d.fournisseur || '', montant: String(d.montant), frequence: d.frequence, date_debut: d.date_debut, date_fin: d.date_fin || '', notes: d.notes || '' });
     setFormError(''); setOpen(true);
   };
+
+  // Choisir un logo remplit le fournisseur et la catégorie, et le nom s'il est vide.
+  const pickService = (s: Service) => setForm(f => ({ ...f, fournisseur: s.name, categorie: s.categorie, libelle: !f.libelle.trim() || f.libelle === f.fournisseur ? s.name : f.libelle }));
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,7 +186,7 @@ export function DepensesPage() {
                 const stopped = isStopped(d);
                 return (
                   <tr key={d.id} className={`group hover:bg-slate-50 ${stopped ? 'opacity-60' : ''}`}>
-                    <td className="px-4 py-3"><p className="font-medium text-slate-900">{d.libelle}</p>{d.fournisseur && <p className="text-xs text-slate-400">{d.fournisseur}</p>}</td>
+                    <td className="px-4 py-3"><div className="flex items-center gap-2.5"><ServiceLogo service={detectService(d.fournisseur, d.libelle)} label={d.fournisseur || d.libelle} /><div><p className="font-medium text-slate-900">{d.libelle}</p>{d.fournisseur && <p className="text-xs text-slate-400">{d.fournisseur}</p>}</div></div></td>
                     <td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{d.categorie}</span></td>
                     <td className="px-4 py-3 whitespace-nowrap"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${d.frequence === 'ponctuel' ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-700'}`}>{FREQUENCES.find(f => f.id === d.frequence)?.label}</span>{stopped && <span className="ml-1.5 text-xs text-slate-400">arrêtée</span>}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-900">{eur(d.montant, 2)}</td>
@@ -221,8 +226,12 @@ export function DepensesPage() {
               <button type="button" onClick={() => setOpen(false)} aria-label="Fermer" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
             <div>
+              <span className="mb-1 block text-xs font-medium text-slate-600">Service</span>
+              <ServicePicker selected={detectService(form.fournisseur, form.libelle)} onPick={pickService} />
+            </div>
+            <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">Nom *</label>
-              <input className={field} value={form.libelle} onChange={e => setForm({ ...form, libelle: e.target.value })} placeholder="Ex. Hébergement du site" autoFocus />
+              <input className={field} value={form.libelle} onChange={e => setForm({ ...form, libelle: e.target.value })} placeholder="Ex. Hébergement du site" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>

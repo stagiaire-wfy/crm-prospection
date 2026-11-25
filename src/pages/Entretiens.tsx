@@ -5,10 +5,11 @@ import PageHeader from '../ui/PageHeader';
 import InfoTip from '../ui/InfoTip';
 import { SEEDS, TYPES, type InterviewType } from '../lib/interviewTemplates';
 import { useDictation } from '../lib/dictation';
+import InterviewRecorder, { removeInterviewAudio } from '../components/InterviewRecorder';
 
 type Interview = { id: string; type: InterviewType; titre: string; personne: string | null; contexte: string | null; date_prevue: string | null; statut: 'prepare' | 'realise' | 'archive'; note_globale: number | null; decision: string | null; notes_generales: string | null; created_at: string };
 type Question = { id: string; interview_id: string; ordre: number; categorie: string; question: string; actif: boolean; reponse: string | null; note: number | null };
-type Tab = 'preparation' | 'reponses' | 'synthese';
+type Tab = 'preparation' | 'reponses' | 'enregistrement' | 'synthese';
 
 const STATUT = { prepare: { label: 'En préparation', cls: 'bg-slate-100 text-slate-600' }, realise: { label: 'Réalisé', cls: 'bg-emerald-50 text-emerald-700' }, archive: { label: 'Archivé', cls: 'bg-slate-100 text-slate-400' } } as const;
 const input = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200';
@@ -45,7 +46,7 @@ export default function Entretiens() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader
-        title={<span className="inline-flex items-center gap-2">Préparation d'entretiens<InfoTip text="Préparez vos entretiens avec une banque de questions classiques (recrutement, découverte client, suivi), notez les réponses pendant l'échange (ou dictez-les au micro) et gardez une synthèse. Réservé aux administrateurs." /></span>}
+        title={<span className="inline-flex items-center gap-2">Préparation d'entretiens<InfoTip text="Préparez vos entretiens avec une banque de questions classiques (recrutement, découverte client, suivi), notez les réponses pendant l'échange (ou dictez-les au micro) et gardez une synthèse. Vous pouvez aussi enregistrer la conversation, la faire retranscrire puis résumer par l'IA. Réservé aux administrateurs." /></span>}
         subtitle="Recrutement, découverte client, suivi : préparez, menez et gardez une trace."
         actions={<button onClick={() => setCreating(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800"><Plus className="h-4 w-4" />Nouvel entretien</button>}
       />
@@ -113,6 +114,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [copied, setCopied] = useState(false);
   const [target, setTarget] = useState<string | null>(null); // 'q:<id>' ou 'notes'
+  const [aiSummary, setAiSummary] = useState('');
+  const [recording, setRecording] = useState(false);
   const dirtyQ = useRef(new Set<string>());
   const dirtyIv = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -156,12 +159,12 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     const idx = qs.findIndex(q => q.id === qid), j = idx + dir; if (j < 0 || j >= qs.length) return;
     const a = qs[idx], b = qs[j]; const next = [...qs]; next[idx] = { ...b, ordre: a.ordre }; next[j] = { ...a, ordre: b.ordre }; setQs(next); dirtyQ.current.add(a.id); dirtyQ.current.add(b.id); queue();
   };
-  const removeInterview = async () => { if (!confirm('Supprimer cet entretien, ses questions et ses réponses ?\n\nCette action est définitive.')) return; await supabase.from('interviews').delete().eq('id', id); onBack(); };
+  const removeInterview = async () => { if (!confirm('Supprimer cet entretien, ses questions et ses réponses ?\n\nCette action est définitive.')) return; const audioError = await removeInterviewAudio(id); if (audioError) { alert(`Fichiers audio non supprimés : ${audioError}`); return; } await supabase.from('interviews').delete().eq('id', id); onBack(); };
 
   const categories = useMemo(() => [...new Set(qs.map(q => q.categorie))], [qs]);
   const active = qs.filter(q => q.actif);
   const answered = active.filter(q => (q.reponse ?? '').trim()).length;
-  const report = () => iv ? [`${iv.titre}`, `${TYPES[iv.type].label}${iv.personne ? ` · ${iv.personne}` : ''}${iv.contexte ? ` · ${iv.contexte}` : ''}`, dateFr(iv.date_prevue), '', ...categories.flatMap(c => { const items = active.filter(q => q.categorie === c); return items.length ? [`## ${c}`, ...items.flatMap(q => [`Q : ${q.question}`, `R : ${(q.reponse ?? '').trim() || '(sans réponse)'}${q.note ? `  [${q.note}/5]` : ''}`, '']) ] : []; }), '## Synthèse', iv.note_globale ? `Note globale : ${iv.note_globale}/5` : '', iv.decision ? `Décision : ${iv.decision}` : '', iv.notes_generales ?? ''].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n') : '';
+  const report = () => iv ? [`${iv.titre}`, `${TYPES[iv.type].label}${iv.personne ? ` · ${iv.personne}` : ''}${iv.contexte ? ` · ${iv.contexte}` : ''}`, dateFr(iv.date_prevue), '', ...categories.flatMap(c => { const items = active.filter(q => q.categorie === c); return items.length ? [`## ${c}`, ...items.flatMap(q => [`Q : ${q.question}`, `R : ${(q.reponse ?? '').trim() || '(sans réponse)'}${q.note ? `  [${q.note}/5]` : ''}`, '']) ] : []; }), '## Synthèse', iv.note_globale ? `Note globale : ${iv.note_globale}/5` : '', iv.decision ? `Décision : ${iv.decision}` : '', iv.notes_generales ?? '', ...(aiSummary.trim() ? ['', '## Résumé de l\'enregistrement', aiSummary.trim()] : [])].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n') : '';
 
   if (!iv) return <div className="mx-auto max-w-5xl"><div className="h-64 animate-pulse rounded-xl bg-slate-50" /></div>;
   const t = TYPES[iv.type];
@@ -173,7 +176,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 
   return (
     <div className="mx-auto max-w-4xl pb-16">
-      <button onClick={onBack} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" />Entretiens</button>
+      <button onClick={() => { if (!recording || confirm('Un enregistrement est en cours. L\'arrêter et quitter la fiche ?')) onBack(); }} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" />Entretiens</button>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <input value={iv.titre} onChange={e => patchIv({ titre: e.target.value })} aria-label="Titre" className="w-full bg-transparent text-2xl font-semibold tracking-tight text-slate-900 focus:outline-none" />
@@ -192,8 +195,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
 
       <nav className="mb-5 flex gap-1 border-b border-slate-200">
-        {([['preparation', 'Préparation', `${active.length} questions`], ['reponses', 'Réponses', `${answered}/${active.length}`], ['synthese', 'Synthèse', '']] as [Tab, string, string][]).map(([k, label, badge]) => (
-          <button key={k} onClick={() => setTab(k)} className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm ${tab === k ? 'border-slate-900 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>{label}{badge && <span className="text-xs text-slate-400">{badge}</span>}</button>
+        {([['preparation', 'Préparation', `${active.length} questions`], ['reponses', 'Réponses', `${answered}/${active.length}`], ['enregistrement', 'Enregistrement', recording ? '● en cours' : ''], ['synthese', 'Synthèse', '']] as [Tab, string, string][]).map(([k, label, badge]) => (
+          <button key={k} onClick={() => { if (k === 'enregistrement') { dict.stop(); setTarget(null); } setTab(k); }} className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm ${tab === k ? 'border-slate-900 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>{label}{badge && <span className="text-xs text-slate-400">{badge}</span>}</button>
         ))}
       </nav>
 
@@ -243,6 +246,11 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           {active.length === 0 && <p className="py-10 text-center text-sm text-slate-400">Aucune question active. Cochez-en dans l'onglet Préparation.</p>}
         </div>
       )}
+
+      {/* Toujours monté : l'enregistrement continue quand on change d'onglet. */}
+      <div hidden={tab !== 'enregistrement'}>
+        <InterviewRecorder interviewId={id} typeLabel={t.label} titre={iv.titre} questions={active.map(q => q.question)} onSummary={setAiSummary} onRecordingChange={setRecording} />
+      </div>
 
       {tab === 'synthese' && (
         <div className="space-y-5">
