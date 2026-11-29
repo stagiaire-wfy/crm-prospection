@@ -27,7 +27,7 @@ de SQL arbitraire.
 - `Idempotency-Key` obligatoire sur chaque écriture d'un agent.
 - Journal immuable dans `agent_audit_logs`.
 - Opération `record_followup` transactionnelle.
-- Aucune suppression de contact exposée aux agents.
+- Suppression réservée aux clés avec `data:delete` ; la ligne supprimée est conservée dans le journal.
 - Chaque clé est rattachée à une seule marque et toutes les requêtes sont filtrées par cette marque.
 - Révocation immédiate depuis l'administration.
 
@@ -82,6 +82,18 @@ Les opérations de création, modification et suivi acceptent également les ré
 ```
 
 Le champ `x` est aussi accepté par l'API comme alias de `twitter`.
+
+## Accès complet aux données
+
+Les outils `crm_list_tables`, `crm_describe_table`, `crm_list_records`, `crm_get_record`,
+`crm_create_record`, `crm_update_record` et `crm_delete_record` donnent accès en lecture,
+écriture et suppression aux données métier de la marque liée à la clé (permissions
+`data:read`, `data:write`, `data:delete`), y compris les accès clients (`client_credentials`).
+
+Restent exclus : clés API, journaux, profils et droits, marques, expéditeurs email et
+`app_settings`. Les fichiers du stockage ne sont pas transférés (seules les fiches le sont).
+
+Les clés créées avant cette version n'ont pas ces permissions : il faut en générer de nouvelles.
 
 ## Déploiement Supabase
 
@@ -153,3 +165,5 @@ OpenClaw doit sélectionner le serveur d'après la marque demandée. La sécurit
 En cas de doute, cliquer sur **Révoquer** dans l'administration. La clé cesse de
 fonctionner immédiatement. Créer ensuite une nouvelle clé et remplacer uniquement
 `CRM_API_KEY` dans la configuration OpenClaw.
+
+Une connexion révoquée peut ensuite être supprimée définitivement avec l'icône corbeille.

@@ -61,7 +61,7 @@ const contactId = z.string().uuid().describe("Identifiant UUID du contact");
 const dateTime = z.string().datetime({ offset: true }).describe("Date ISO 8601 avec fuseau horaire");
 
 const server = new McpServer(
-  { name: `crm-${brandName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, version: "1.2.0" },
+  { name: `crm-${brandName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, version: "1.3.0" },
   {
     instructions: [
       `Cette connexion est exclusivement reservee a ${brandName}. Ne melange jamais ses prospects, templates, actions ou rapports avec une autre marque.`,
@@ -74,6 +74,8 @@ const server = new McpServer(
       "Règle d'identité absolue : France utilise Epiderme AI (avec e final) et contact@epiderme-ai.com ; Israël utilise Epiderm AI (sans e final) et contact@epiderm-ai.com.",
       "Ne choisis jamais un expéditeur d'après la langue, le template ou ton intuition : vérifie et corrige d'abord le champ pays du contact. Le CRM applique ensuite le routage d'email automatiquement.",
       "Demande confirmation à l'utilisateur avant une affectation en masse.",
+      "Pour tout le reste du CRM (clients, devis, factures, abonnements, contrats, SEO, contenus, etc.), utilise les outils crm_*_record : crm_list_tables puis crm_describe_table avant d'écrire.",
+      "Demande confirmation avant toute suppression, et avant d'inscrire des contacts à une séquence ou de lancer une campagne email (envois réels).",
     ].join(" "),
   },
 );
@@ -224,6 +226,62 @@ server.registerTool("crm_get_user_report", {
   description: "Calcule le portefeuille, les interactions, les conversions, les tâches et le temps travaillé d'un commercial sur une période.",
   inputSchema: { user_id: userId.optional(), from: dateTime, to: dateTime },
 }, async args => execute(() => callApi("GET", "reports", undefined, args)));
+
+const table = z.string().regex(/^[a-z_]+$/).describe("Nom de table renvoyé par crm_list_tables");
+const recordId = z.string().uuid().describe("Identifiant UUID de l'élément");
+const values = z.record(z.unknown()).describe("Colonnes et valeurs, selon crm_describe_table");
+
+server.registerTool("crm_list_tables", {
+  title: "Lister les données du CRM",
+  description: "Retourne toutes les tables accessibles en lecture et écriture : clients, devis, factures, SEO, contenus, etc.",
+  inputSchema: {},
+}, async () => execute(() => callApi("GET", "data")));
+
+server.registerTool("crm_describe_table", {
+  title: "Voir la structure d'une table",
+  description: "Retourne les colonnes, types et champs obligatoires. À appeler avant une création ou une modification.",
+  inputSchema: { table },
+}, async args => execute(() => callApi("GET", `data/${args.table}/schema`)));
+
+server.registerTool("crm_list_records", {
+  title: "Lire des éléments",
+  description: "Liste les éléments d'une table, avec filtres d'égalité (equals) ou de texte contenu (contains).",
+  inputSchema: {
+    table,
+    equals: z.record(z.string()).optional(), contains: z.record(z.string()).optional(),
+    order: z.string().optional().describe("Colonne de tri"), ascending: z.boolean().optional(),
+    limit: z.number().int().min(1).max(200).default(50), offset: z.number().int().min(0).default(0),
+  },
+}, async ({ table: name, equals, contains, order, ascending, limit, offset }) => execute(() => callApi("GET", `data/${name}`, undefined, {
+  order, ascending: ascending === undefined ? undefined : String(ascending), limit, offset,
+  ...Object.fromEntries(Object.entries(equals || {}).map(([key, value]) => [`eq.${key}`, value])),
+  ...Object.fromEntries(Object.entries(contains || {}).map(([key, value]) => [`ilike.${key}`, value])),
+})));
+
+server.registerTool("crm_get_record", {
+  title: "Lire un élément",
+  description: "Retourne un élément précis d'une table.",
+  inputSchema: { table, id: recordId },
+}, async args => execute(() => callApi("GET", `data/${args.table}/${args.id}`)));
+
+server.registerTool("crm_create_record", {
+  title: "Ajouter un élément",
+  description: "Ajoute un client, devis, facture, dépense, contenu, etc. Vérifier d'abord l'absence de doublon.",
+  inputSchema: { table, values },
+}, async args => execute(() => callApi("POST", `data/${args.table}`, { values: args.values })));
+
+server.registerTool("crm_update_record", {
+  title: "Modifier un élément",
+  description: "Met à jour uniquement les colonnes fournies.",
+  inputSchema: { table, id: recordId, values },
+}, async args => execute(() => callApi("PATCH", `data/${args.table}/${args.id}`, { values: args.values })));
+
+server.registerTool("crm_delete_record", {
+  title: "Supprimer un élément",
+  description: "Suppression définitive, pouvant entraîner celle des éléments liés. Uniquement après confirmation explicite de l'utilisateur.",
+  inputSchema: { table, id: recordId, confirm: z.literal(true).describe("true après confirmation de l'utilisateur") },
+  annotations: { destructiveHint: true },
+}, async args => execute(() => callApi("DELETE", `data/${args.table}/${args.id}`)));
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

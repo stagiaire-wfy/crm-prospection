@@ -496,6 +496,7 @@ export default function Administration({ onOpenContact, section }: { onOpenConta
         permissions: [
           'contacts:read', 'contacts:write', 'interactions:write', 'tasks:write',
           'assignments:write', 'work:read', 'reports:read', 'users:read', 'audit:read',
+          'data:read', 'data:write', 'data:delete',
         ],
       });
       setGeneratedToken(client.token);
@@ -506,6 +507,16 @@ export default function Administration({ onOpenContact, section }: { onOpenConta
       setMessage(error instanceof Error ? error.message : 'Création de la clé impossible.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const deleteIntegration = async (client: ApiClient) => {
+    if (!confirm(`Supprimer définitivement la connexion ${client.name} ? Son historique d'activité sera conservé, mais ne sera plus rattaché à ce nom.`)) return;
+    try {
+      await crmApiRequest(`clients/${client.id}`, 'DELETE');
+      await loadIntegrations();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Suppression impossible.');
     }
   };
 
@@ -1369,6 +1380,7 @@ Ensuite, appelle l'outil crm_health. Vérifie impérativement que la réponse co
                       </label>
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${presence.classes}`}><span className={`h-2 w-2 rounded-full ${presence.dot}`} />{presence.label}</span>
                       {client.active && <button onClick={() => revokeIntegration(client)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Révoquer</button>}
+                      {!client.active && <button onClick={() => deleteIntegration(client)} title="Supprimer la connexion révoquée" aria-label={`Supprimer la connexion ${client.name}`} className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>}
                     </div>
                   );
                 })}

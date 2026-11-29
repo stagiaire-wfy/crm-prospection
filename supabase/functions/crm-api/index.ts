@@ -1,9 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { belongsToBrand, DATA_TABLES, describeTable, isUserColumn, redact, referencedTable } from "./data.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key, X-Request-Id, Apikey",
   "Content-Type": "application/json",
 };
@@ -11,6 +12,7 @@ const corsHeaders = {
 const ALL_PERMISSIONS = [
   "contacts:read", "contacts:write", "interactions:write", "tasks:write",
   "assignments:write", "work:read", "reports:read", "users:read", "audit:read",
+  "data:read", "data:write", "data:delete",
 ] as const;
 
 type Permission = typeof ALL_PERMISSIONS[number];
@@ -257,6 +259,102 @@ async function failIdempotency(service: SupabaseClient, recordId: string, result
   }).eq("id", recordId);
 }
 
+// /data, /data/:table, /data/:table/schema, /data/:table/:id
+async function dataRoute(
+  service: SupabaseClient,
+  req: Request,
+  actor: Actor,
+  method: string,
+  parts: string[],
+  body: Record<string, unknown>,
+): Promise<{ result: ApiResult; action: string; entityType?: string; entityId?: string }> {
+  const [, table = "", id = ""] = parts;
+  const permission: Permission = method === "GET" ? "data:read" : method === "DELETE" ? "data:delete" : "data:write";
+  requirePermission(actor, permission);
+
+  if (!table && method === "GET") return { action: "data.tables", result: ok(DATA_TABLES) };
+  if (!DATA_TABLES.includes(table)) throw new ApiError(404, "Table inconnue ou non accessible.");
+  const meta = { entityType: table, entityId: id || undefined };
+
+  if (method === "GET" && id === "schema") {
+    const schema = await describeTable(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, table);
+    if (!schema) throw new ApiError(404, "Structure introuvable.");
+    return { action: "data.schema", entityType: table, result: ok(schema) };
+  }
+  if (id && !/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(400, "Identifiant invalide.");
+
+  const column = (name: string) => {
+    if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new ApiError(400, `Nom de colonne invalide : ${name}`);
+    return name;
+  };
+
+  if (method === "GET") {
+    if (id) {
+      const { data, error } = await service.from(table).select("*").eq("id", id).eq("brand_id", actor.brandId).maybeSingle();
+      if (error) throw new ApiError(400, error.message);
+      if (!data) throw new ApiError(404, "Élément introuvable.");
+      return { action: "data.get", ...meta, result: ok(data) };
+    }
+    const params = new URL(req.url).searchParams;
+    const limit = integer(params.get("limit"), 50, 1, 200);
+    const offset = integer(params.get("offset"), 0, 0, 1_000_000);
+    let query = service.from(table).select("*", { count: "exact" }).eq("brand_id", actor.brandId);
+    for (const [key, value] of params) {
+      if (key.startsWith("eq.")) query = query.eq(column(key.slice(3)), value);
+      if (key.startsWith("ilike.")) query = query.ilike(column(key.slice(6)), `%${value}%`);
+    }
+    const order = params.get("order");
+    if (order) query = query.order(column(order), { ascending: params.get("ascending") === "true" });
+    const { data, error, count } = await query.order("id").range(offset, offset + limit - 1);
+    if (error) throw new ApiError(400, error.message);
+    return { action: "data.list", entityType: table, result: ok(data || [], 200, { limit, offset, total: count || 0 }) };
+  }
+
+  if (method === "DELETE") {
+    if (!id) throw new ApiError(400, "Identifiant obligatoire.");
+    const { data, error } = await service.from(table).delete().eq("id", id).eq("brand_id", actor.brandId).select().maybeSingle();
+    if (error) throw new ApiError(400, error.message);
+    if (!data) throw new ApiError(404, "Élément introuvable.");
+    // `body` est repris dans le journal d'audit : on y garde la ligne supprimée.
+    body.deleted_row = redact(table, data);
+    return { action: "data.delete", ...meta, result: ok({ id, deleted: true }) };
+  }
+
+  const creating = method === "POST" && !id;
+  if (!creating && !(method === "PATCH" && id)) throw new ApiError(404, "Route API introuvable.");
+
+  const values: Record<string, unknown> = { ...asObject(body.values) };
+  delete values.brand_id;
+  delete values.id;
+  if (!Object.keys(values).length) throw new ApiError(400, "Aucune valeur fournie dans `values`.");
+
+  for (const [name, value] of Object.entries(values)) {
+    column(name);
+    if (value === null || value === "") continue;
+    const target = referencedTable(table, name);
+    if (target && !await belongsToBrand(service, target, String(value), actor.brandId)) {
+      throw new ApiError(400, `${name} ne correspond à aucun élément de l'espace ${actor.brandName}.`);
+    }
+    if (isUserColumn(name)) await requireActiveUser(service, String(value), actor.brandId);
+  }
+
+  if (table === "contacts" && (creating || values.pays !== undefined)) {
+    const country = asString(values.pays, 80).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (actor.brandCode === "webfityou" && ["israel", "il"].includes(country)) {
+      throw new ApiError(400, "Les contacts Israël appartiennent à l'espace Epiderme AI.");
+    }
+    if (actor.brandCode === "epiderme_ai") values.pays = epidermeCountry(values.pays, creating ? "France" : undefined);
+  }
+
+  const query = creating
+    ? service.from(table).insert({ ...values, brand_id: actor.brandId })
+    : service.from(table).update(values).eq("id", id).eq("brand_id", actor.brandId);
+  const { data, error } = await query.select().maybeSingle();
+  if (error) throw new ApiError(400, error.message);
+  if (!data) throw new ApiError(404, "Élément introuvable.");
+  return { action: creating ? "data.create" : "data.update", entityType: table, entityId: data.id, result: ok(data, creating ? 201 : 200) };
+}
+
 async function route(
   service: SupabaseClient,
   req: Request,
@@ -272,13 +370,13 @@ async function route(
   if (method === "GET" && !resource) {
     return { action: "api.describe", result: ok({
       name: `${actor.brandName} CRM API`, version: "1.1.0", brand: { id: actor.brandId, code: actor.brandCode, name: actor.brandName },
-      capabilities: ["contacts", "interactions", "followups", "tasks", "assignments", "work", "reports", "users", "audit"],
+      capabilities: ["contacts", "interactions", "followups", "tasks", "assignments", "work", "reports", "users", "audit", "data"],
     }) };
   }
 
   if (method === "GET" && resource === "health") {
     return { action: "api.health", result: ok({
-      status: "ok", actor: actor.name, brand: { code: actor.brandCode, name: actor.brandName },
+      status: "ok", actor: actor.name, permissions: actor.permissions, brand: { code: actor.brandCode, name: actor.brandName },
       ...(actor.brandCode === "epiderme_ai" ? { email_routing: {
         rule: "Le pays du contact décide automatiquement de l'identité d'envoi.",
         France: { identity: "Epiderme AI", from_email: "contact@epiderme-ai.com" },
@@ -323,6 +421,16 @@ async function route(
       }).select("id, name, key_prefix, permissions, default_user_id, active, expires_at, created_at, brand_id").single();
       if (error) throw error;
       return { action: "clients.create", entityType: "api_client", entityId: data.id, result: ok({ ...data, token }, 201) };
+    }
+    if (method === "DELETE" && id) {
+      // Seule une connexion déjà révoquée peut être supprimée.
+      const { data, error } = await service.from("api_clients").delete()
+        .eq("id", id).eq("brand_id", actor.brandId).eq("active", false)
+        .select("id, name, key_prefix").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new ApiError(409, "Intégration introuvable ou encore active : révoquez-la d'abord.");
+      body.deleted_client = data;
+      return { action: "clients.delete", entityType: "api_client", entityId: id, result: ok({ id, deleted: true }) };
     }
     if (method === "PATCH" && id) {
       const updates: Record<string, unknown> = {};
@@ -517,11 +625,11 @@ async function route(
     if ((scopedContacts || []).length !== contactIds.length) throw new ApiError(400, "Un ou plusieurs contacts n'appartiennent pas a cet espace.");
     const { error } = await service.from("contacts").update({ assigned_to: assignedTo }).in("id", contactIds).eq("brand_id", actor.brandId);
     if (error) throw error;
-    await service.from("taches").update({ assigned_to: assignedTo }).in("contact_id", contactIds).eq("statut", "En attente");
-    await service.from("liste_appels").delete().in("contact_id", contactIds).neq("statut", "traite");
+    await service.from("taches").update({ assigned_to: assignedTo }).in("contact_id", contactIds).eq("statut", "En attente").eq("brand_id", actor.brandId);
+    await service.from("liste_appels").delete().in("contact_id", contactIds).neq("statut", "traite").eq("brand_id", actor.brandId);
     let callsCreated = 0;
     if (body.add_to_call_list !== false) {
-      const { data: rows } = await service.from("liste_appels").select("ordre").eq("user_id", assignedTo).order("ordre", { ascending: false }).limit(1);
+      const { data: rows } = await service.from("liste_appels").select("ordre").eq("user_id", assignedTo).eq("brand_id", actor.brandId).order("ordre", { ascending: false }).limit(1);
       let order = (rows?.[0]?.ordre ?? -1) + 1;
       const calls = contactIds.map(contactId => ({ user_id: assignedTo, contact_id: contactId, ordre: order++, notes_prep: asString(body.call_notes), statut: "en_attente", brand_id: actor.brandId }));
       const { error: callError } = await service.from("liste_appels").insert(calls);
@@ -602,7 +710,14 @@ async function route(
     return { action: "audit.list", entityType: "audit", result: ok(data || []) };
   }
 
+  if (resource === "data") return await dataRoute(service, req, actor, method, parts, body);
+
   throw new ApiError(404, "Route API introuvable.");
+}
+
+function auditBody(parts: string[], body: Record<string, unknown>) {
+  if (parts[0] !== "data" || !body.values) return body;
+  return { ...body, values: redact(parts[1] || "", asObject(body.values)) };
 }
 
 Deno.serve(async (req: Request) => {
@@ -630,7 +745,7 @@ Deno.serve(async (req: Request) => {
       const routed = await route(service, req, actor, method, parts, body);
       await finishIdempotency(service, idempotency.recordId, routed.result);
       if (method !== "GET") {
-        await audit(service, req, actor, routed.action, body, routed.result, routed.entityType, routed.entityId);
+        await audit(service, req, actor, routed.action, auditBody(parts, body), routed.result, routed.entityType, routed.entityId);
       }
       return response(routed.result);
     } catch (error) {
@@ -638,7 +753,7 @@ Deno.serve(async (req: Request) => {
         ? fail(error.status, error.message, error.details)
         : fail(500, error instanceof Error ? error.message : "Erreur interne.");
       await failIdempotency(service, idempotency.recordId, result);
-      if (method !== "GET") await audit(service, req, actor, actionHint, body, result);
+      if (method !== "GET") await audit(service, req, actor, actionHint, auditBody(parts, body), result);
       return response(result);
     }
   } catch (error) {

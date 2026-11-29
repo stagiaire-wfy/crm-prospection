@@ -40,6 +40,18 @@ openclaw mcp add epiderme-ai-crm \
 
 Les deux clés sont distinctes : une erreur de sélection par OpenClaw ne peut donc pas contaminer l'autre espace.
 
+## Accès complet aux données
+
+Les outils `crm_list_tables`, `crm_describe_table`, `crm_list_records`, `crm_get_record`,
+`crm_create_record`, `crm_update_record` et `crm_delete_record` donnent accès en lecture,
+écriture et suppression aux données métier de la marque liée à la clé (permissions
+`data:read`, `data:write`, `data:delete`), y compris les accès clients (`client_credentials`).
+
+Restent exclus : clés API, journaux, profils et droits, marques, expéditeurs email et
+`app_settings`. Les fichiers du stockage ne sont pas transférés (seules les fiches le sont).
+
+Les clés créées avant cette version n'ont pas ces permissions : il faut en générer de nouvelles.
+
 ## Règle Epiderme / Epiderm
 
 Dans l'espace CRM Epiderme AI, chaque contact doit avoir l'un de ces deux pays :
