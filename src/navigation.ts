@@ -51,7 +51,10 @@ export const spaces: Space[] = [
   {
     id: 'clients', label: 'Clients', hint: 'Vos clients : fiches, sites, SEO, réseaux et contenus', icon: UserRoundCheck, adminOnly: true,
     groups: [
-      { tint: 'text-violet-500', items: [{ id: 'adm:/clients', label: 'Tous les clients', icon: Building2 }] },
+      { tint: 'text-violet-500', items: [
+        { id: 'adm:/suivi', label: 'Suivi & relances', icon: BellRing },
+        { id: 'adm:/clients', label: 'Tous les clients', icon: Building2 },
+      ] },
       { label: 'Suivi des prestations', tint: 'text-cyan-600', items: [
         { id: 'growth-sites', label: 'Sites clients', icon: Globe },
         { id: 'adm:/seo', label: 'SEO clients', icon: TrendingUp },

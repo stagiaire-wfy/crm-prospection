@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
+import FournisseurDialog from '../components/FournisseurDialog';
+import QontoPaiements from '../components/QontoPaiements';
+import MonthlyChart from '../components/MonthlyChart';
 import PageHeader from '../../ui/PageHeader';
 import InfoTip from '../../ui/InfoTip';
 import { supabase } from '../../lib/supabase';
@@ -45,6 +48,8 @@ export function DepensesPage() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'recurrent' | 'ponctuel' | 'arrete'>('all');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState('recent');
+  const [detail, setDetail] = useState('');
   const [editing, setEditing] = useState<Depense | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -58,7 +63,7 @@ export function DepensesPage() {
     setLoading(false);
   };
   useEffect(() => { void load(); }, []);
-  useEffect(() => { setPage(1); }, [filter]);
+  useEffect(() => { setPage(1); }, [filter, sort]);
 
   const now = new Date();
   const ymNow = now.toISOString().slice(0, 7);
@@ -83,7 +88,11 @@ export function DepensesPage() {
 
   const categoryChoices = useMemo(() => Array.from(new Set([...CATEGORIES, ...rows.map(r => r.categorie)])), [rows]);
 
-  const shown = rows.filter(d => filter === 'all' ? true : filter === 'ponctuel' ? d.frequence === 'ponctuel' : filter === 'arrete' ? isStopped(d) : d.frequence !== 'ponctuel' && !isStopped(d));
+  const filtered = rows.filter(d => filter === 'all' ? true : filter === 'ponctuel' ? d.frequence === 'ponctuel' : filter === 'arrete' ? isStopped(d) : d.frequence !== 'ponctuel' && !isStopped(d));
+  const shown = [...filtered].sort((a, b) =>
+    sort === 'az' ? a.libelle.localeCompare(b.libelle, 'fr') : sort === 'za' ? b.libelle.localeCompare(a.libelle, 'fr')
+      : sort === 'ancien' ? a.date_debut.localeCompare(b.date_debut) : sort === 'cher' ? b.montant - a.montant
+        : sort === 'moins' ? a.montant - b.montant : b.date_debut.localeCompare(a.date_debut));
   const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const current = Math.min(page, totalPages);
   const visible = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -143,6 +152,9 @@ export function DepensesPage() {
       />
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
+      {brand.code === 'webfityou' && <><MonthlyChart /><QontoPaiements /></>}
+
+      <h2 className="pt-2 text-base font-semibold text-slate-900">Dépenses récurrentes et prévisions</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: 'Coût mensuel récurrent', value: eur(kpi.recurringNow), info: 'Somme des dépenses récurrentes en cours, ramenées au mois : un abonnement annuel de 120 € compte pour 10 € par mois.' },
@@ -172,6 +184,9 @@ export function DepensesPage() {
         <div role="tablist" aria-label="Filtre" className="flex gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5">
           {([['all', 'Toutes'], ['recurrent', 'Récurrentes'], ['ponctuel', 'Ponctuelles'], ['arrete', 'Arrêtées']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={seg(filter === id)}>{label}</button>)}
         </div>
+        <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Trier les dépenses récurrentes" className="ml-auto rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+          <option value="recent">Date : plus récent</option><option value="ancien">Date : plus ancien</option><option value="az">Nom : A → Z</option><option value="za">Nom : Z → A</option><option value="cher">Montant : décroissant</option><option value="moins">Montant : croissant</option>
+        </select>
         <p className="text-sm text-slate-500">{shown.length} dépense{shown.length > 1 ? 's' : ''}</p>
       </div>
 
@@ -186,7 +201,7 @@ export function DepensesPage() {
                 const stopped = isStopped(d);
                 return (
                   <tr key={d.id} className={`group hover:bg-slate-50 ${stopped ? 'opacity-60' : ''}`}>
-                    <td className="px-4 py-3"><div className="flex items-center gap-2.5"><ServiceLogo service={detectService(d.fournisseur, d.libelle)} label={d.fournisseur || d.libelle} /><div><p className="font-medium text-slate-900">{d.libelle}</p>{d.fournisseur && <p className="text-xs text-slate-400">{d.fournisseur}</p>}</div></div></td>
+                    <td className="px-4 py-3"><button type="button" onClick={() => setDetail(d.fournisseur || d.libelle)} title="Voir les paiements" className="flex items-center gap-2.5 text-left hover:underline"><ServiceLogo service={detectService(d.fournisseur, d.libelle)} label={d.fournisseur || d.libelle} /><div><p className="font-medium text-slate-900">{d.libelle}</p>{d.fournisseur && <p className="text-xs text-slate-400">{d.fournisseur}</p>}</div></button></td>
                     <td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{d.categorie}</span></td>
                     <td className="px-4 py-3 whitespace-nowrap"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${d.frequence === 'ponctuel' ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-700'}`}>{FREQUENCES.find(f => f.id === d.frequence)?.label}</span>{stopped && <span className="ml-1.5 text-xs text-slate-400">arrêtée</span>}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-900">{eur(d.montant, 2)}</td>
@@ -217,6 +232,8 @@ export function DepensesPage() {
           </div>
         )}
       </div>
+
+      {detail && <FournisseurDialog libelle={detail} onClose={() => setDetail('')} />}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onMouseDown={() => setOpen(false)}>

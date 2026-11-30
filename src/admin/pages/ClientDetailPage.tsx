@@ -9,13 +9,14 @@ import { ExchangesTab } from '../components/ExchangesTab';
 import { CahierChargesTab } from '../components/CahierChargesTab';
 import { TodosTab } from '../components/TodosTab';
 import { DevisTab } from '../components/DevisTab';
+import OverviewTab from '../components/OverviewTab';
 import { FacturesTab } from '../components/FacturesTab';
 import { AbonnementsTab } from '../components/AbonnementsTab';
 import { SeoTab } from '../components/SeoTab';
 import { SocialTab } from '../components/SocialTab';
 import { CredentialsTab } from '../components/CredentialsTab';
 import { ReportsTab } from '../components/ReportsTab';
-import { ArrowLeft, BarChart3, Trash2, CreditCard as Edit, Mail, Phone, Building2, MapPin, Globe, FileText, CheckSquare, Receipt, CreditCard, TrendingUp, Share2, MessageSquare, KeyRound } from 'lucide-react';
+import { LayoutDashboard, ArrowLeft, BarChart3, Trash2, CreditCard as Edit, Mail, Phone, Building2, MapPin, Globe, FileText, CheckSquare, Receipt, CreditCard, TrendingUp, Share2, MessageSquare, KeyRound } from 'lucide-react';
 import { formatDate, getClientStatusLabel, formatPrenom, formatNom } from '../utils/format';
 import InfoTip from '../../ui/InfoTip';
 import DeleteClientDialog from '../components/DeleteClientDialog';
@@ -26,14 +27,20 @@ import { useBrand } from '../../contexts/BrandContext';
 
 type Client = Database['public']['Tables']['clients']['Row'];
 
-type TabType = 'rapports' | 'infos' | 'echanges' | 'cahier' | 'todos' | 'devis' | 'factures' | 'abonnements' | 'seo' | 'social' | 'credentials';
+type TabType = 'apercu' | 'rapports' | 'infos' | 'echanges' | 'cahier' | 'todos' | 'devis' | 'factures' | 'abonnements' | 'seo' | 'social' | 'credentials';
+
+const GROUPS: { label: string; ids: TabType[] }[] = [
+  { label: 'Suivi', ids: ['apercu', 'echanges', 'todos'] },
+  { label: 'Facturation', ids: ['devis', 'factures', 'abonnements'] },
+  { label: 'Projet', ids: ['cahier', 'seo', 'social', 'rapports', 'credentials'] },
+];
 
 export const ClientDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<TabType>('echanges');
+  const [activeTab, setActiveTab] = useState<TabType>('apercu');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { brand } = useBrand();
   const offer = offerName(brand.code);
@@ -88,6 +95,7 @@ export const ClientDetailPage: React.FC = () => {
   }
 
   const tabs = [
+    { id: 'apercu' as TabType, label: 'Vue d\'ensemble', icon: LayoutDashboard, info: 'Où en est ce client : abonnement, montants, relances et factures.' },
     { id: 'rapports' as TabType, label: 'Rapports', icon: BarChart3, info: 'Générez un rapport PDF complet pour ce client, prévisualisez-le, enregistrez-le dans le CRM et envoyez-le en un clic. Tout est tracé.' },
     { id: 'echanges' as TabType, label: 'Échanges', icon: MessageSquare, info: 'Historique des appels, emails et rendez-vous avec ce client.' },
     { id: 'todos' as TabType, label: 'Tâches', icon: CheckSquare, info: 'Ce qu\'il reste à faire pour ce client.' },
@@ -113,7 +121,7 @@ export const ClientDetailPage: React.FC = () => {
   ].filter(Boolean) as { icon: React.ElementType; label: string; value: React.ReactNode }[];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="mx-auto max-w-7xl space-y-5">
       <div>
         <button onClick={() => navigate('/clients')} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900"><ArrowLeft className="h-4 w-4" />Clients</button>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -131,6 +139,30 @@ export const ClientDetailPage: React.FC = () => {
         </div>
       </div>
 
+      <div className="flex flex-col gap-5 lg:flex-row-reverse lg:items-start">
+        <nav aria-label="Rubriques du client" className="rounded-xl border border-slate-200 bg-white p-2 lg:sticky lg:top-20 lg:w-52 lg:flex-shrink-0">
+          {GROUPS.map(group => (
+            <div key={group.label} className="mb-2 last:mb-0">
+              <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-slate-400">{group.label}</p>
+              <div className="grid grid-cols-2 gap-0.5 sm:grid-cols-3 lg:grid-cols-1">
+                {group.ids.map(tabId => tabs.find(t => t.id === tabId)!).map(tab => (
+                  <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={activeTab === tab.id ? 'page' : undefined} className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${activeTab === tab.id ? 'bg-slate-100 font-medium text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
+                    <tab.icon className="h-4 w-4 flex-shrink-0" /><span className="truncate">{tab.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="min-w-0 flex-1 space-y-5">
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-lg font-semibold text-slate-900">{tabs.find(t => t.id === activeTab)?.label}</h2>
+            <InfoTip text={tabs.find(t => t.id === activeTab)?.info ?? ''} />
+          </div>
+          {activeTab === 'apercu' && formule && id && <FormuleBanner clientId={id} offer={offer} formule={formule} sub={sub} onActivated={() => { refreshSub(); void loadClient(); }} onManage={() => setActiveTab('abonnements')} />}
+        {activeTab === 'apercu' && id && <OverviewTab clientId={id} onAllInvoices={() => setActiveTab('factures')} />}
+        {activeTab === 'apercu' && (
       <section className="rounded-xl border border-slate-200 bg-white">
         <dl className="grid gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-2 lg:grid-cols-3">
           {rows.map(r => (
@@ -142,19 +174,7 @@ export const ClientDetailPage: React.FC = () => {
         </dl>
         {client.notes_internes && <div className="border-t border-slate-100 px-5 py-4"><p className="mb-1 text-xs text-slate-400">Notes internes</p><p className="whitespace-pre-wrap text-sm text-slate-700">{client.notes_internes}</p></div>}
       </section>
-
-      {formule && id && <FormuleBanner clientId={id} offer={offer} formule={formule} sub={sub} onActivated={() => { refreshSub(); void loadClient(); }} onManage={() => setActiveTab('abonnements')} />}
-
-      <nav className="-mb-1 flex gap-1 overflow-x-auto border-b border-slate-200">
-        {tabs.map(tab => (
-          <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`-mb-px inline-flex flex-shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm transition-colors ${activeTab === tab.id ? 'border-slate-900 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>
-            <tab.icon className="h-4 w-4" />{tab.label}
-          </button>
-        ))}
-        <span className="ml-auto flex flex-shrink-0 items-center px-2 text-slate-400"><InfoTip text={tabs.find(t => t.id === activeTab)?.info ?? ''} align="right" /></span>
-      </nav>
-
-      <div>
+        )}
         {activeTab === 'rapports' && id && <ReportsTab clientId={id} clientEmail={client.email} />}
         {activeTab === 'echanges' && id && <ExchangesTab clientId={id} />}
         {activeTab === 'todos' && id && <TodosTab clientId={id} />}
@@ -172,6 +192,7 @@ export const ClientDetailPage: React.FC = () => {
         )}
         {!notIncluded && activeTab === 'seo' && id && <SeoTab clientId={id} />}
         {!notIncluded && activeTab === 'social' && id && <SocialTab clientId={id} />}
+        </div>
       </div>
       {confirmDelete && <DeleteClientDialog clients={[{ id: client.id, label: `${formatPrenom(client.prenom)} ${formatNom(client.nom)}${client.entreprise ? ` · ${client.entreprise}` : ''}` }]} onClose={() => setConfirmDelete(false)} onDeleted={() => navigate('/clients')} />}
     </div>

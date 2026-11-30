@@ -16,6 +16,7 @@ import {
   Search, TrendingUp, Clock, CheckCircle2, XCircle, Send,
   Upload, Download, Eye, Bell, CalendarClock, Receipt,
 } from 'lucide-react';
+import { paiementDevis, type FactureLiee } from '../lib/devis';
 import { formatDate } from '../utils/format';
 
 interface Rappel {
@@ -42,6 +43,7 @@ interface Devis {
   rappels_actifs: boolean;
   clients: { prenom: string; nom: string; entreprise: string | null };
   rappels?: Rappel[];
+  factures?: FactureLiee[];
 }
 
 interface Client {
@@ -108,7 +110,7 @@ export const DevisPage: React.FC = () => {
     try {
       const { data, error } = await supabase
         .from('devis')
-        .select('*, clients(prenom, nom, entreprise)')
+        .select('*, clients(prenom, nom, entreprise), factures!related_devis_id(numero, statut, total_ttc)')
         .order('date_emission', { ascending: false });
       if (error) throw error;
 
@@ -567,6 +569,7 @@ export const DevisPage: React.FC = () => {
                             <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
                             {st.label}
                           </span>
+                          {paiementDevis(item.total_ttc, item.factures) && <span className="whitespace-nowrap rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">{paiementDevis(item.total_ttc, item.factures)}</span>}
                           {overdueRappels.length > 0 && (
                             <span className="flex items-center gap-1 bg-amber-100 text-amber-700 text-xs font-semibold px-2 py-0.5 rounded-full">
                               <Bell className="h-3 w-3" />
@@ -583,7 +586,7 @@ export const DevisPage: React.FC = () => {
                               className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg transition-colors" title="Voir">
                               <Eye className="h-3.5 w-3.5" />
                             </a>
-                            {item.statut === 'accepte' && (
+                            {item.statut === 'accepte' && !paiementDevis(item.total_ttc, item.factures) && (
                               <button onClick={e => handleConvert(item, e)} className="p-1.5 text-gray-500 hover:bg-gray-100 rounded-lg transition-colors" title="Créer la facture">
                                 <Receipt className="h-3.5 w-3.5" />
                               </button>

@@ -7,6 +7,7 @@ import { ClientFormPage } from './pages/ClientFormPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
 import { DevisPage } from './pages/DevisPage';
 import { ContratsPage } from './pages/ContratsPage';
+import { SuiviClientsPage } from './pages/SuiviClientsPage';
 import { FacturesPage } from './pages/FacturesPage';
 import { AbonnementsPage } from './pages/AbonnementsPage';
 import { SeoPage } from './pages/SeoPage';
@@ -31,6 +32,7 @@ export default function AdminModule({ profile, path = '/' }: { profile: Profile 
           <div>
             <Routes>
               <Route path="/" element={<DashboardPage />} />
+              <Route path="/suivi" element={<SuiviClientsPage />} />
               <Route path="/clients" element={<ClientsPage />} />
               <Route path="/clients/new" element={<ClientFormPage />} />
               <Route path="/clients/:id/edit" element={<ClientFormPage />} />

@@ -7,6 +7,7 @@ import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Badge } from './ui/Badge';
 import { FileText, Plus, X, Upload, Download, Mail, Receipt } from 'lucide-react';
+import { paiementDevis } from '../lib/devis';
 import { formatDate } from '../utils/format';
 import { uploadFile, downloadFile } from '../services/storage.service';
 import { sendDocumentByEmail, convertDevisToFacture } from '../services/documents.service';
@@ -55,7 +56,7 @@ export const DevisTab: React.FC<{ clientId: string }> = ({ clientId }) => {
     try {
       const { data, error } = await supabase
         .from('devis')
-        .select('*')
+        .select('*, factures!related_devis_id(numero, statut, total_ttc)')
         .eq('client_id', clientId)
         .order('date_emission', { ascending: false });
       if (error) throw error;
@@ -291,6 +292,7 @@ export const DevisTab: React.FC<{ clientId: string }> = ({ clientId }) => {
                     <FileText className="h-6 w-6 text-indigo-600 mt-1" />
                     <div className="flex-1">
                       <h3 className="text-lg font-semibold">Devis #{item.numero}</h3>
+                      {item.factures?.length > 0 && <p className="text-sm text-gray-500">Facturé : {item.factures.map(f => f.numero).join(', ')}</p>}
                       <p className="text-sm text-gray-500">Émis le {formatDate(item.date_emission)}</p>
                       {item.date_validite && (
                         <p className="text-sm text-gray-500">Valide jusqu'au {formatDate(item.date_validite)}</p>
@@ -309,7 +311,7 @@ export const DevisTab: React.FC<{ clientId: string }> = ({ clientId }) => {
                             <Mail className="h-3 w-3 mr-1" />
                             Envoyer par email
                           </Button>
-                          {item.statut === 'accepte' && (
+                          {item.statut === 'accepte' && !paiementDevis(item.total_ttc, item.factures) && (
                             <Button size="sm" onClick={() => handleConvert(item)}>
                               <Receipt className="h-3 w-3 mr-1" />
                               Créer la facture
@@ -320,7 +322,8 @@ export const DevisTab: React.FC<{ clientId: string }> = ({ clientId }) => {
                     </div>
                   </div>
                   <Badge variant={STATUT_COLORS[item.statut] || 'gray'}>
-                    {item.statut}
+                    {({ brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé', expire: 'Expiré' })[item.statut] ?? item.statut}
+                    {paiementDevis(item.total_ttc, item.factures) ? ` · ${paiementDevis(item.total_ttc, item.factures)}` : ''}
                   </Badge>
                 </div>
               </CardContent>

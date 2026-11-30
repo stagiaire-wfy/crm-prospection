@@ -8,6 +8,7 @@ import PageHeader from '../../ui/PageHeader';
 import InfoTip from '../../ui/InfoTip';
 import { getClientStatusLabel, formatPrenom, formatNom } from '../utils/format';
 import { formuleOf, loadRecurring, offerName, type Recurring } from '../lib/formule';
+import { euros, isDue } from '../lib/suivi';
 import { useBrand } from '../../contexts/BrandContext';
 
 const PAGE_SIZE = 10;
@@ -34,7 +35,18 @@ export const ClientsPage: React.FC = () => {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [toDelete, setToDelete] = useState<ClientRef[] | null>(null);
 
+  const [money, setMoney] = useState<Map<string, { paye: number; du: number }>>(new Map());
+
   const load = async () => {
+      const inv = await supabase.from('factures').select('client_id, statut, total_ttc');
+      if (inv.error) setError(inv.error.message);
+      const totals = new Map<string, { paye: number; du: number }>();
+      for (const f of (inv.data ?? []) as any[]) {
+        const t = totals.get(f.client_id) ?? { paye: 0, du: 0 };
+        if (f.statut === 'payee') t.paye += f.total_ttc; else if (isDue(f)) t.du += f.total_ttc;
+        totals.set(f.client_id, t);
+      }
+      setMoney(totals);
       const { data, error: e } = await supabase.from('clients').select('id, prenom, nom, entreprise, email, telephone, statut, created_at').order('nom', { ascending: true });
       if (e) setError(e.message); else setClients((data ?? []) as Client[]);
       try { setRecurring(await loadRecurring()); } catch (err) { setError((err as Error).message); }
@@ -103,8 +115,8 @@ export const ClientsPage: React.FC = () => {
           <div className="px-6 py-16 text-center"><Users className="mx-auto mb-3 h-6 w-6 text-slate-300" /><p className="text-sm font-medium text-slate-700">{clients.length ? 'Aucun client ne correspond' : 'Aucun client pour l\'instant'}</p><p className="mt-1 text-sm text-slate-400">{clients.length ? 'Essayez un autre filtre ou une autre recherche.' : 'Créez votre première fiche avec « Nouveau client ».'}</p></div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[840px] text-left text-sm">
-              <thead className="bg-slate-50"><tr><th className="w-10 pl-4"><input type="checkbox" aria-label="Tout sélectionner" checked={visible.length > 0 && visible.every(c => picked.has(c.id))} onChange={e => setPicked(p => { const n = new Set(p); visible.forEach(c => (e.target.checked ? n.add(c.id) : n.delete(c.id))); return n; })} className="h-4 w-4 rounded border-slate-300" /></th>{['Prénom', 'Nom', 'Entreprise', 'Contact', 'Statut', 'Formule'].map(h => <th key={h} className="px-5 py-2.5 text-xs font-medium text-slate-500">{h}</th>)}<th className="w-20" /></tr></thead>
+            <table className="w-full min-w-[1040px] text-left text-sm">
+              <thead className="bg-slate-50"><tr><th className="w-10 pl-4"><input type="checkbox" aria-label="Tout sélectionner" checked={visible.length > 0 && visible.every(c => picked.has(c.id))} onChange={e => setPicked(p => { const n = new Set(p); visible.forEach(c => (e.target.checked ? n.add(c.id) : n.delete(c.id))); return n; })} className="h-4 w-4 rounded border-slate-300" /></th>{['Prénom', 'Nom', 'Entreprise', 'Contact', 'Statut', 'Formule', 'Encaissé', 'À encaisser'].map(h => <th key={h} className="px-5 py-2.5 text-xs font-medium text-slate-500">{h}</th>)}<th className="w-20" /></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {visible.map(c => (
                   <tr key={c.id} onClick={() => navigate(`/clients/${c.id}`)} className={`group cursor-pointer hover:bg-slate-50 ${picked.has(c.id) ? 'bg-slate-50' : ''}`}>
@@ -115,6 +127,8 @@ export const ClientsPage: React.FC = () => {
                     <td className="px-5 py-3"><span className="block truncate text-slate-700">{c.email}</span>{c.telephone && <span className="block text-xs text-slate-400">{c.telephone}</span>}</td>
                     <td className="px-5 py-3"><span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${PILL[c.statut] ?? PILL.prospect}`}>{getClientStatusLabel(c.statut)}</span></td>
                     <td className="whitespace-nowrap px-5 py-3">{formuleOf(c.statut, recurring.get(c.id)) === 'recurrent' ? <span className="inline-flex rounded-md bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">{offer}</span> : formuleOf(c.statut, recurring.get(c.id)) === 'oneshot' ? <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">One-shot</span> : <span className="text-slate-300">—</span>}</td>
+                    <td className="whitespace-nowrap px-5 py-3 tabular-nums text-slate-700">{money.get(c.id)?.paye ? euros(money.get(c.id)!.paye) : '—'}</td>
+                    <td className="whitespace-nowrap px-5 py-3 font-medium tabular-nums text-slate-900">{money.get(c.id)?.du ? euros(money.get(c.id)!.du) : '—'}</td>
                     <td className="pr-4 text-right"><span className="inline-flex items-center gap-1"><button aria-label={`Supprimer ${label(c)}`} title="Supprimer" onClick={e => { e.stopPropagation(); setToDelete([{ id: c.id, label: label(c) }]); }} className="rounded-md p-1.5 text-slate-300 opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 focus:opacity-100"><Trash2 className="h-4 w-4" /></button><ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-slate-500" /></span></td>
                   </tr>
                 ))}

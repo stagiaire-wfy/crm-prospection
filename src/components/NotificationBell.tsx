@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Bell, X, ChevronRight, Clock, AlertCircle, Bot, Check } from 'lucide-react';
 import { useRelanceNotifications } from '../hooks/useRelanceNotifications';
 import { supabase } from '../lib/supabase';
+import { isActionable, loadSuivi, type Todo } from '../admin/lib/suivi';
 
 type Props = {
   onNavigate: (page: string) => void;
@@ -23,7 +24,20 @@ export default function NotificationBell({ onNavigate }: Props) {
   const [aiWarnings, setAiWarnings] = useState<AiWarningAlert[]>([]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const count = relanceCount + aiWarnings.length;
+  const [clientTodos, setClientTodos] = useState<Todo[]>([]);
+  const count = relanceCount + aiWarnings.length + clientTodos.length;
+
+  // Suivi clients : réservé aux administrateurs (la RLS ne renvoie rien aux autres comptes).
+  const loadClientTodos = useCallback(async () => {
+    try { setClientTodos((await loadSuivi()).todos.filter(t => isActionable(t))); }
+    catch (error) { console.error('Suivi clients :', error); }
+  }, []);
+
+  useEffect(() => {
+    void loadClientTodos();
+    const interval = window.setInterval(() => void loadClientTodos(), 300000);
+    return () => window.clearInterval(interval);
+  }, [loadClientTodos]);
 
   const loadAiWarnings = useCallback(async () => {
     const { data } = await supabase.from('email_sequence_attempts')
@@ -42,8 +56,8 @@ export default function NotificationBell({ onNavigate }: Props) {
   }, [loadAiWarnings]);
 
   useEffect(() => {
-    if (open) { void loadAiWarnings(); reload(); }
-  }, [open, loadAiWarnings, reload]);
+    if (open) { void loadAiWarnings(); void loadClientTodos(); reload(); }
+  }, [open, loadAiWarnings, loadClientTodos, reload]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -94,7 +108,7 @@ export default function NotificationBell({ onNavigate }: Props) {
             </button>
           </div>
 
-          {alerts.length === 0 && aiWarnings.length === 0 ? (
+          {count === 0 ? (
             <div className="px-4 py-8 text-center">
               <Bell className="w-8 h-8 text-slate-200 mx-auto mb-2" />
               <p className="text-sm text-slate-400 font-medium">Aucune notification</p>
@@ -102,6 +116,12 @@ export default function NotificationBell({ onNavigate }: Props) {
             </div>
           ) : (
             <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              {clientTodos.map(todo => (
+                <button key={todo.key} type="button" onClick={() => { onNavigate('adm:/suivi'); setOpen(false); }} className="block w-full px-4 py-3 text-left hover:bg-slate-50">
+                  <span className="block truncate text-sm font-semibold text-slate-900">{todo.title}</span>
+                  <span className="block truncate text-xs text-slate-500">{todo.detail}</span>
+                </button>
+              ))}
               {aiWarnings.map(warning => {
                 const contactName = warning.contacts?.entreprise || [warning.contacts?.prenom, warning.contacts?.nom].filter(Boolean).join(' ') || warning.recipient_email || 'Prospect';
                 return <div key={warning.id} className="bg-amber-50/60 px-4 py-3">
