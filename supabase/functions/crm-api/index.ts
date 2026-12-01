@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { belongsToBrand, DATA_TABLES, describeTable, isUserColumn, redact, referencedTable } from "./data.ts";
+import { ads, listSheets, seo, sync } from "./insights.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,7 +13,7 @@ const corsHeaders = {
 const ALL_PERMISSIONS = [
   "contacts:read", "contacts:write", "interactions:write", "tasks:write",
   "assignments:write", "work:read", "reports:read", "users:read", "audit:read",
-  "data:read", "data:write", "data:delete",
+  "data:read", "data:write", "data:delete", "sync:run",
 ] as const;
 
 type Permission = typeof ALL_PERMISSIONS[number];
@@ -369,8 +370,8 @@ async function route(
 
   if (method === "GET" && !resource) {
     return { action: "api.describe", result: ok({
-      name: `${actor.brandName} CRM API`, version: "1.1.0", brand: { id: actor.brandId, code: actor.brandCode, name: actor.brandName },
-      capabilities: ["contacts", "interactions", "followups", "tasks", "assignments", "work", "reports", "users", "audit", "data"],
+      name: `${actor.brandName} CRM API`, version: "1.2.0", brand: { id: actor.brandId, code: actor.brandCode, name: actor.brandName },
+      capabilities: ["contacts", "interactions", "followups", "tasks", "assignments", "work", "reports", "users", "audit", "data", "sheets", "seo", "ads", "sync"],
     }) };
   }
 
@@ -708,6 +709,22 @@ async function route(
     const { data, error } = await query.order("created_at", { ascending: false }).limit(limit);
     if (error) throw error;
     return { action: "audit.list", entityType: "audit", result: ok(data || []) };
+  }
+
+  // Lecture seule : mêmes droits que la lecture des données.
+  if (method === "GET" && ["sheets", "seo", "ads"].includes(resource)) {
+    requirePermission(actor, "data:read");
+    const result = resource === "sheets" ? await listSheets(service, actor.brandId)
+      : resource === "seo" ? await seo(service, actor.brandId, id, url.searchParams)
+      : await ads(service, actor.brandId, url.searchParams);
+    return { action: `${resource}.read`, entityType: resource, result };
+  }
+
+  if (method === "POST" && resource === "sync") {
+    requirePermission(actor, "sync:run");
+    const userId = await requireActiveUser(service, actor.defaultUserId || actor.adminUserId, actor.brandId);
+    const result = await sync(service, id, body, { brandId: actor.brandId, userId, url: Deno.env.get("SUPABASE_URL")!, serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")! });
+    return { action: `sync.${id}`, entityType: "sync", result };
   }
 
   if (resource === "data") return await dataRoute(service, req, actor, method, parts, body);

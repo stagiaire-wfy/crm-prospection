@@ -1,187 +1,172 @@
-// @ts-nocheck -- code importé de Crm-wfy, typage à nettoyer progressivement
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Download, Eye, FilePlus2, FileText, Loader2, Send, Trash2, X } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-import InfoTip from '../../ui/InfoTip';
-import { collectReportData, dateFr, isoDay, presetRange, SECTIONS, type Range, type SectionId } from '../reports/data';
-import { renderReportPdf } from '../reports/pdf';
-import { sendReportByEmail } from '../services/documents.service';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Download, ExternalLink, Eye, FileText, Globe, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 
-type Report = { id: string; titre: string; periode_debut: string; periode_fin: string; sections: string[]; commentaire: string | null; pdf_path: string; taille: number | null; statut: 'enregistre' | 'envoye'; sent_at: string | null; sent_to: string | null; created_by: string | null; created_at: string };
-type Event = { id: string; report_id: string; type: string; detail: string | null; user_id: string | null; created_at: string };
-const PRESETS = [{ id: 30, label: '30 jours' }, { id: 90, label: '3 mois' }, { id: 180, label: '6 mois' }, { id: 365, label: '12 mois' }];
-const EVENT_LABEL: Record<string, string> = { genere: 'Rapport généré et enregistré', apercu: 'Aperçu ouvert', telecharge: 'PDF téléchargé', envoye: 'Envoyé au client', erreur_envoi: 'Échec de l\'envoi' };
-const kb = (n: number | null) => (n == null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.round(n / 1024)} Ko`);
-const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+// Rapports d'un client : on les dépose (PDF, page HTML ou lien), on les lit à l'écran, on ouvre le PDF.
+type Report = { id: string; titre: string; periode_fin: string; pdf_path: string | null; html_path: string | null; url: string | null; created_at: string };
+type View = { report: Report; kind: 'html' | 'pdf' | 'link'; src: string };
+
 const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200';
+const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50';
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const monthLabel = (day: string) => new Date(`${day.slice(0, 7)}-15T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+const MAX_BYTES = 20 * 1024 * 1024;
 
-export const ReportsTab: React.FC<{ clientId: string; clientEmail?: string | null }> = ({ clientId, clientEmail }) => {
-  const [titre, setTitre] = useState("Rapport d'activité");
-  const [preset, setPreset] = useState<number | 'custom'>(90);
-  const [range, setRange] = useState<Range>(presetRange(90));
-  const [sections, setSections] = useState<SectionId[]>(SECTIONS.filter(s => s.default).map(s => s.id));
-  const [commentaire, setCommentaire] = useState('');
-  const [busy, setBusy] = useState<'' | 'preview' | 'save' | 'send'>('');
-  const [error, setError] = useState('');
-  const [preview, setPreview] = useState<{ url: string; blob: Blob; report: Report | null; params: { titre: string; range: Range; sections: SectionId[]; commentaire: string } } | null>(null);
+export const ReportsTab: React.FC<{ clientId: string; clientEmail?: string | null }> = ({ clientId }) => {
   const [reports, setReports] = useState<Report[]>([]);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<string | null>(null);
-  const [sendTo, setSendTo] = useState<{ report: Report; email: string } | null>(null);
-  const [notice, setNotice] = useState('');
+  const [month, setMonth] = useState(thisMonth());
+  const [title, setTitle] = useState('');
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [html, setHtml] = useState<File | null>(null);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [view, setView] = useState<View | null>(null);
+  const [formKey, setFormKey] = useState(0);
 
   const load = useCallback(async () => {
-    const [r, p] = await Promise.all([supabase.from('client_reports').select('*').eq('client_id', clientId).order('created_at', { ascending: false }), supabase.from('profiles').select('id, full_name, email')]);
-    if (r.error) { setError(r.error.message); return; }
-    setReports(r.data ?? []); setNames(Object.fromEntries((p.data ?? []).map(x => [x.id, x.full_name || x.email])));
-    const ids = (r.data ?? []).map(x => x.id);
-    if (ids.length) { const e = await supabase.from('client_report_events').select('*').in('report_id', ids).order('created_at', { ascending: false }); setEvents(e.data ?? []); } else setEvents([]);
+    const { data, error: e } = await supabase.from('client_reports').select('id, titre, periode_fin, pdf_path, html_path, url, created_at').eq('client_id', clientId).order('periode_fin', { ascending: false }).order('created_at', { ascending: false });
+    if (e) setError(/html_path|url/.test(e.message) ? "La base de données n'est pas à jour : la migration des rapports doit être appliquée." : e.message);
+    else setReports((data ?? []) as Report[]);
   }, [clientId]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+  useEffect(() => () => { if (view && view.src.startsWith('blob:')) URL.revokeObjectURL(view.src); }, [view]);
 
-  const log = (reportId: string, type: string, detail?: string) => supabase.from('client_report_events').insert({ report_id: reportId, type, detail: detail ?? null });
-  const periodLabel = (a: string, b: string) => `${dateFr(a)} au ${dateFr(b)}`;
-  const toggleSection = (id: SectionId) => setSections(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
-  const params = { titre, range, sections, commentaire };
-
-  const makePreview = async () => {
-    setBusy('preview'); setError('');
+  const deposit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const url = link.trim();
+    if (!pdf && !html && !url) { setError('Ajoutez un PDF, une page HTML ou un lien.'); return; }
+    if (url && !/^https:\/\/\S+$/i.test(url)) { setError('Le lien doit commencer par https://'); return; }
+    if ([pdf, html].some(f => f && f.size > MAX_BYTES)) { setError('20 Mo maximum par fichier.'); return; }
+    setBusy(true); setError('');
+    const uploaded: string[] = [];
     try {
-      const data = await collectReportData(clientId, range, sections, commentaire, titre);
-      const blob = await renderReportPdf(data);
-      setPreview({ url: URL.createObjectURL(blob), blob, report: null, params });
-    } catch (e) { setError(`Génération impossible : ${e.message}`); }
-    setBusy('');
+      const upload = async (file: File, extension: string, contentType: string) => {
+        const path = `clients/${clientId}/rapports/${crypto.randomUUID()}.${extension}`;
+        const { error: e } = await supabase.storage.from('documents').upload(path, file, { contentType, upsert: false });
+        if (e) throw new Error(e.message);
+        uploaded.push(path);
+        return path;
+      };
+      const pdfPath = pdf ? await upload(pdf, 'pdf', 'application/pdf') : null;
+      const htmlPath = html ? await upload(html, 'html', 'text/html') : null;
+      const [year, m] = month.split('-').map(Number);
+      const { error: e } = await supabase.from('client_reports').insert({
+        client_id: clientId, titre: title.trim() || `Rapport ${monthLabel(`${month}-01`)}`,
+        periode_debut: `${month}-01`, periode_fin: `${month}-${new Date(year, m, 0).getDate()}`,
+        pdf_path: pdfPath, html_path: htmlPath, url: url || null, taille: pdf?.size ?? html?.size ?? null,
+      });
+      if (e) throw new Error(e.message);
+      setTitle(''); setPdf(null); setHtml(null); setLink(''); setFormKey(k => k + 1);
+      await load();
+    } catch (e) {
+      if (uploaded.length) await supabase.storage.from('documents').remove(uploaded);
+      setError(`Dépôt impossible : ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const saveReport = async (): Promise<Report | null> => {
-    if (!preview) return null;
-    if (preview.report) return preview.report;
-    setBusy('save'); setError('');
+  const fileOf = async (path: string) => {
+    const { data, error: e } = await supabase.storage.from('documents').download(path);
+    if (e || !data) throw new Error(e?.message ?? 'fichier introuvable');
+    return data;
+  };
+  const open = async (report: Report) => {
+    setError('');
     try {
-      const path = `clients/${clientId}/rapports/rapport_${Date.now()}.pdf`;
-      const { error: uErr } = await supabase.storage.from('documents').upload(path, preview.blob, { contentType: 'application/pdf', upsert: false });
-      if (uErr) throw new Error(uErr.message);
-      const p = preview.params;
-      const { data, error: iErr } = await supabase.from('client_reports').insert({ client_id: clientId, titre: p.titre || "Rapport d'activité", periode_debut: p.range.from, periode_fin: p.range.to, sections: p.sections, commentaire: p.commentaire || null, pdf_path: path, taille: preview.blob.size }).select('*').single();
-      if (iErr) { await supabase.storage.from('documents').remove([path]); throw new Error(iErr.message); }
-      await log(data.id, 'genere', `${periodLabel(p.range.from, p.range.to)} · ${p.sections.length} section(s)`);
-      setPreview(cur => cur && { ...cur, report: data });
-      setNotice('Rapport enregistré dans le CRM.'); void load();
-      setBusy(''); return data;
-    } catch (e) { setError(`Enregistrement impossible : ${e.message}`); setBusy(''); return null; }
+      if (report.html_path) setView({ report, kind: 'html', src: await (await fileOf(report.html_path)).text() });
+      else if (report.url) setView({ report, kind: 'link', src: report.url });
+      else setView({ report, kind: 'pdf', src: URL.createObjectURL(new Blob([await fileOf(report.pdf_path!)], { type: 'application/pdf' })) });
+    } catch (e) { setError(`Ouverture impossible : ${(e as Error).message}`); }
+  };
+  const openPdf = async (report: Report) => {
+    const tab = window.open('', '_blank'); // ouvert au clic, sinon le navigateur le bloque
+    if (tab) tab.opener = null;
+    try {
+      const url = URL.createObjectURL(new Blob([await fileOf(report.pdf_path!)], { type: 'application/pdf' }));
+      if (tab) tab.location.href = url; else window.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) { tab?.close(); setError(`Ouverture impossible : ${(e as Error).message}`); }
+  };
+  const downloadPdf = async (report: Report) => {
+    try {
+      const url = URL.createObjectURL(await fileOf(report.pdf_path!));
+      const a = document.createElement('a');
+      a.href = url; a.download = `${report.titre.replace(/[^\p{L}\p{N}-]+/gu, '_')}.pdf`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) { setError(`Téléchargement impossible : ${(e as Error).message}`); }
+  };
+  const remove = async (report: Report) => {
+    if (!confirm(`Supprimer définitivement le rapport « ${report.titre} » ?`)) return;
+    const { error: e } = await supabase.from('client_reports').delete().eq('id', report.id);
+    if (e) { setError(e.message); return; }
+    const files = [report.pdf_path, report.html_path].filter((p): p is string => Boolean(p));
+    if (files.length) await supabase.storage.from('documents').remove(files);
+    await load();
   };
 
-  const saveBlobAs = (blob: Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name.replace(/[^\w-]+/g, '_')}.pdf`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
-  const download = async () => { if (!preview) return; saveBlobAs(preview.blob, preview.params.titre); if (preview.report) { await log(preview.report.id, 'telecharge'); void load(); } };
-  const openSaved = async (r: Report, mode: 'voir' | 'telecharger') => {
-    const { data, error: e } = await supabase.storage.from('documents').download(r.pdf_path);
-    if (e || !data) { setError(`Fichier introuvable : ${e?.message ?? ''}`); return; }
-    await log(r.id, mode === 'voir' ? 'apercu' : 'telecharge'); void load();
-    if (mode === 'telecharger') saveBlobAs(data, `${r.titre}_${r.periode_fin}`);
-    else setPreview({ url: URL.createObjectURL(data), blob: data, report: r, params: { titre: r.titre, range: { from: r.periode_debut, to: r.periode_fin }, sections: r.sections as SectionId[], commentaire: r.commentaire ?? '' } });
-  };
-  const removeReport = async (r: Report) => {
-    if (!confirm(`Supprimer le rapport « ${r.titre} » (${periodLabel(r.periode_debut, r.periode_fin)}) ?\n\nLe PDF et son historique seront supprimés. Cette action est définitive.`)) return;
-    await supabase.storage.from('documents').remove([r.pdf_path]);
-    await supabase.from('client_reports').delete().eq('id', r.id); void load();
-  };
-  const doSend = async () => {
-    if (!sendTo) return;
-    setBusy('send'); setError('');
-    try {
-      const r = sendTo.report;
-      await sendReportByEmail({ reportId: r.id, clientId, to: sendTo.email.trim(), titre: r.titre, periode: periodLabel(r.periode_debut, r.periode_fin), pdfPath: r.pdf_path });
-      setNotice(`Rapport envoyé à ${sendTo.email.trim()}.`); setSendTo(null); setPreview(null);
-    } catch (e) { setError(`Envoi impossible : ${e.message}`); }
-    setBusy(''); void load();
-  };
-  const saveAndSend = async () => { const r = await saveReport(); if (r) setSendTo({ report: r, email: clientEmail ?? '' }); };
-  const eventsOf = useMemo(() => (id: string) => events.filter(e => e.report_id === id), [events]);
+  const fileInput = (label: string, hint: string, accept: string, file: File | null, set: (f: File | null) => void) => (
+    <label className="block cursor-pointer rounded-lg border border-dashed border-slate-300 px-3 py-3 text-sm hover:border-slate-400 hover:bg-slate-50">
+      <span className="flex items-center gap-2 font-medium text-slate-700"><Upload className="h-4 w-4 text-slate-400" />{label}</span>
+      <span className="mt-1 block truncate text-xs text-slate-400">{file ? file.name : hint}</span>
+      <input type="file" accept={accept} className="sr-only" onChange={e => set(e.target.files?.[0] ?? null)} />
+    </label>
+  );
 
   return (
-    <div className="space-y-6">
-      {(notice || error) && <p className={`rounded-lg px-4 py-2.5 text-sm ${error ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>{error || notice}</p>}
+    <div className="space-y-5">
+      {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
+
+      <form key={formKey} onSubmit={deposit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+        <h3 className="text-sm font-semibold text-slate-900">Déposer un rapport</h3>
+        <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+          <input type="month" required value={month} onChange={e => setMonth(e.target.value)} aria-label="Mois du rapport" className={field} />
+          <input value={title} onChange={e => setTitle(e.target.value)} aria-label="Titre" placeholder={`Rapport ${monthLabel(`${month}-01`)}`} className={field} />
+        </div>
+        <div className="grid gap-3 lg:grid-cols-3">
+          {fileInput('PDF', 'Le document à ouvrir ou transmettre', 'application/pdf,.pdf', pdf, setPdf)}
+          {fileInput('Page HTML', 'Vue interactive (artefact Claude exporté)', 'text/html,.html,.htm', html, setHtml)}
+          <input value={link} onChange={e => setLink(e.target.value)} aria-label="Lien en ligne" placeholder="Ou un lien en ligne : https://…" className={field} />
+        </div>
+        <div className="flex justify-end"><button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Déposer</button></div>
+      </form>
 
       <section className="rounded-xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-5 py-4"><h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">Nouveau rapport<InfoTip text="Génère un PDF clair pour votre client, avec les statistiques de la période. Vous le prévisualisez d'abord, puis vous l'enregistrez dans le CRM et/ou l'envoyez en un clic. Chaque étape est tracée." /></h3></div>
-        <div className="grid gap-5 p-5 lg:grid-cols-2">
-          <div className="space-y-4">
-            <label className="block"><span className="mb-1 block text-[13px] font-medium text-slate-700">Titre du rapport</span><input className={field} value={titre} onChange={e => setTitre(e.target.value)} /></label>
-            <div>
-              <span className="mb-1 block text-[13px] font-medium text-slate-700">Période</span>
-              <div className="flex flex-wrap gap-1.5">{PRESETS.map(p => <button key={p.id} onClick={() => { setPreset(p.id); setRange(presetRange(p.id)); }} className={`rounded-full border px-3 py-1 text-[13px] ${preset === p.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{p.label}</button>)}<button onClick={() => setPreset('custom')} className={`rounded-full border px-3 py-1 text-[13px] ${preset === 'custom' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>Personnalisée</button></div>
-              <div className="mt-2 flex items-center gap-2 text-sm text-slate-500"><input type="date" className={`${field} !w-auto`} value={range.from} max={range.to} onChange={e => { setPreset('custom'); setRange({ ...range, from: e.target.value }); }} />au<input type="date" className={`${field} !w-auto`} value={range.to} min={range.from} max={isoDay(new Date())} onChange={e => { setPreset('custom'); setRange({ ...range, to: e.target.value }); }} /></div>
-            </div>
-            <label className="block"><span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-slate-700">Mot de l'équipe<span className="font-normal text-slate-400">(facultatif)</span><InfoTip text="Un court message personnel affiché en début de rapport : contexte, bonnes nouvelles, prochaines étapes." /></span><textarea rows={4} className={`${field} resize-none`} value={commentaire} onChange={e => setCommentaire(e.target.value)} placeholder="Très bon trimestre, le trafic progresse grâce aux nouveaux articles…" /></label>
-          </div>
-          <div>
-            <span className="mb-1 block text-[13px] font-medium text-slate-700">Contenu du rapport</span>
-            <ul className="space-y-0.5">{SECTIONS.map(s => { const on = sections.includes(s.id); return (
-              <li key={s.id}><button onClick={() => toggleSection(s.id)} className="flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left hover:bg-slate-50"><span className={`mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border ${on ? 'border-slate-900 bg-slate-900' : 'border-slate-300'}`}>{on && <Check className="h-3 w-3 text-white" />}</span><span><span className="block text-sm text-slate-900">{s.label}</span><span className="block text-xs text-slate-400">{s.info}</span></span></button></li>
-            ); })}</ul>
-          </div>
-        </div>
-        <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-5 py-3">
-          <button onClick={() => void makePreview()} disabled={busy !== '' || sections.length === 0} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40">{busy === 'preview' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}Aperçu du rapport</button>
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-5 py-4"><h3 className="text-sm font-semibold text-slate-900">Rapports enregistrés ({reports.length})</h3></div>
-        {reports.length === 0 ? <p className="px-5 py-12 text-center text-sm text-slate-400">Aucun rapport enregistré pour ce client.</p> : (
+        <div className="border-b border-slate-200 px-5 py-4"><h3 className="text-sm font-semibold text-slate-900">Rapports ({reports.length})</h3></div>
+        {reports.length === 0 ? <p className="px-5 py-12 text-center text-sm text-slate-400">Aucun rapport pour ce client.</p> : (
           <ul className="divide-y divide-slate-100">
             {reports.map(r => (
-              <li key={r.id}>
-                <div className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center">
-                  <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"><FileText className="h-4 w-4" /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">{r.titre}</p>
-                    <p className="text-xs text-slate-500">{periodLabel(r.periode_debut, r.periode_fin)} · {kb(r.taille)}</p>
-                    <p className="text-xs text-slate-400">Créé le {when(r.created_at)}{r.created_by && names[r.created_by] ? ` par ${names[r.created_by]}` : ''}</p>
-                  </div>
-                  <span className={`inline-flex w-fit rounded-md px-2 py-0.5 text-xs font-medium ${r.statut === 'envoye' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{r.statut === 'envoye' ? `Envoyé le ${new Date(r.sent_at!).toLocaleDateString('fr-FR')}` : 'Enregistré'}</span>
-                  <div className="flex items-center gap-0.5">
-                    <button onClick={() => void openSaved(r, 'voir')} title="Voir" aria-label="Voir" className="rounded-md p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900"><Eye className="h-4 w-4" /></button>
-                    <button onClick={() => void openSaved(r, 'telecharger')} title="Télécharger" aria-label="Télécharger" className="rounded-md p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900"><Download className="h-4 w-4" /></button>
-                    <button onClick={() => setSendTo({ report: r, email: r.sent_to ?? clientEmail ?? '' })} title={r.statut === 'envoye' ? 'Renvoyer' : 'Envoyer au client'} aria-label="Envoyer au client" className="rounded-md p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900"><Send className="h-4 w-4" /></button>
-                    <button onClick={() => void removeReport(r)} title="Supprimer" aria-label="Supprimer" className="rounded-md p-2 text-slate-300 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
-                    <button onClick={() => setOpen(open === r.id ? null : r.id)} title="Historique" aria-label="Historique" className="rounded-md p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900">{open === r.id ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button>
-                  </div>
-                </div>
-                {open === r.id && (
-                  <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-3"><p className="mb-2 text-xs font-medium text-slate-500">Historique de ce rapport</p>
-                    <ul className="space-y-1.5">{eventsOf(r.id).map(e => <li key={e.id} className="flex flex-wrap items-baseline gap-x-3 text-xs"><span className="w-36 flex-shrink-0 tabular-nums text-slate-400">{when(e.created_at)}</span><span className={e.type === 'erreur_envoi' ? 'text-red-600' : 'text-slate-700'}>{EVENT_LABEL[e.type] ?? e.type}{e.detail ? ` · ${e.detail}` : ''}</span><span className="text-slate-400">{e.user_id && names[e.user_id] ? names[e.user_id] : ''}</span></li>)}</ul></div>
-                )}
+              <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">{r.html_path || r.url ? <Globe className="h-4 w-4" /> : <FileText className="h-4 w-4" />}</span>
+                <button type="button" onClick={() => void open(r)} className="min-w-[12rem] flex-1 text-left">
+                  <span className="block truncate text-sm font-medium text-slate-900 hover:underline">{r.titre}</span>
+                  <span className="block text-xs text-slate-500">{monthLabel(r.periode_fin)} · déposé le {new Date(r.created_at).toLocaleDateString('fr-FR')}</span>
+                </button>
+                <button type="button" onClick={() => void open(r)} className={ghost}><Eye className="h-4 w-4" />Voir</button>
+                {r.pdf_path && <button type="button" onClick={() => void openPdf(r)} className={ghost}><FileText className="h-4 w-4" />Ouvrir le PDF</button>}
+                {r.pdf_path && <button type="button" onClick={() => void downloadPdf(r)} aria-label="Télécharger le PDF" title="Télécharger le PDF" className="rounded-md p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900"><Download className="h-4 w-4" /></button>}
+                <button type="button" onClick={() => void remove(r)} aria-label={`Supprimer ${r.titre}`} title="Supprimer" className="rounded-md p-2 text-slate-300 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      {preview && (
-        <div className="fixed inset-0 z-[1300] flex flex-col bg-slate-900/60 p-3 sm:p-6" onClick={() => setPreview(null)}>
-          <div onClick={e => e.stopPropagation()} className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+      {view && (
+        <div className="fixed inset-0 z-[1300] flex justify-end bg-slate-900/40" onClick={() => setView(null)}>
+          <div onClick={e => e.stopPropagation()} className="flex h-full w-full flex-col bg-white shadow-2xl lg:w-[70vw]">
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-900">{preview.params.titre}</p><p className="text-xs text-slate-400">{periodLabel(preview.params.range.from, preview.params.range.to)}{preview.report ? ' · enregistré dans le CRM' : ' · aperçu non enregistré'}</p></div>
-              <button onClick={() => void download()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"><Download className="h-4 w-4" />Télécharger</button>
-              {!preview.report && <button onClick={() => void saveReport()} disabled={busy !== ''} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}Enregistrer dans le CRM</button>}
-              <button onClick={() => (preview.report ? setSendTo({ report: preview.report, email: preview.report.sent_to ?? clientEmail ?? '' }) : void saveAndSend())} disabled={busy !== ''} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"><Send className="h-4 w-4" />{preview.report ? 'Envoyer au client' : 'Enregistrer et envoyer'}</button>
-              <button aria-label="Fermer" onClick={() => setPreview(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{view.report.titre}</p>
+              {view.report.url && <a href={view.report.url} target="_blank" rel="noopener noreferrer" className={ghost}><ExternalLink className="h-4 w-4" />Ouvrir en ligne</a>}
+              {view.report.pdf_path && <button type="button" onClick={() => void openPdf(view.report)} className={ghost}><FileText className="h-4 w-4" />Ouvrir le PDF</button>}
+              <button type="button" aria-label="Fermer" onClick={() => setView(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
             </div>
-            <iframe title="Aperçu du rapport" src={preview.url} className="min-h-0 w-full flex-1 bg-slate-100" />
-          </div>
-        </div>
-      )}
-
-      {sendTo && (
-        <div className="fixed inset-0 z-[1400] flex items-center justify-center bg-black/40 p-4" onClick={() => busy !== 'send' && setSendTo(null)}>
-          <div onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-xl bg-white shadow-xl">
-            <div className="border-b border-slate-200 px-5 py-4"><h3 className="text-sm font-semibold text-slate-900">Envoyer le rapport au client</h3><p className="mt-0.5 text-xs text-slate-500">{sendTo.report.titre} · {periodLabel(sendTo.report.periode_debut, sendTo.report.periode_fin)}</p></div>
-            <div className="space-y-3 px-5 py-4"><label className="block"><span className="mb-1 block text-[13px] font-medium text-slate-700">Destinataire</span><input type="email" className={field} value={sendTo.email} onChange={e => setSendTo({ ...sendTo, email: e.target.value })} placeholder="client@exemple.com" /></label><p className="text-xs text-slate-400">Le PDF est joint à l'email. L'envoi sera inscrit dans l'historique du rapport.</p></div>
-            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3"><button onClick={() => setSendTo(null)} disabled={busy === 'send'} className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Annuler</button><button onClick={() => void doSend()} disabled={busy === 'send' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sendTo.email.trim())} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40">{busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Envoyer</button></div>
+            {view.kind === 'link' && <p className="bg-slate-50 px-4 py-2 text-xs text-slate-500">Certains sites (dont les artefacts claude.ai) refusent de s'afficher ici : utilisez alors « Ouvrir en ligne ».</p>}
+            {/* La page HTML tourne isolée du CRM : ses scripts n'ont accès ni à la session ni aux données. */}
+            {view.kind === 'html' && <iframe title={view.report.titre} sandbox="allow-scripts allow-popups" srcDoc={view.src} className="min-h-0 w-full flex-1 border-0" />}
+            {view.kind === 'link' && <iframe title={view.report.titre} sandbox="allow-scripts allow-same-origin allow-popups" src={view.src} referrerPolicy="no-referrer" className="min-h-0 w-full flex-1 border-0" />}
+            {view.kind === 'pdf' && <iframe title={view.report.titre} src={view.src} className="min-h-0 w-full flex-1 border-0 bg-slate-100" />}
           </div>
         </div>
       )}

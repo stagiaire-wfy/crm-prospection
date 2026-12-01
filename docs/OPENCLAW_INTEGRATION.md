@@ -95,6 +95,16 @@ Restent exclus : clés API, journaux, profils et droits, marques, expéditeurs e
 
 Les clés créées avant cette version n'ont pas ces permissions : il faut en générer de nouvelles.
 
+## Sheets, SEO, publicité, actualisations (API 1.2)
+
+- `GET /sheets` : fichiers Google Sheets (lecture seule).
+- `GET /seo?kind=google_seo|google_genai`, `GET /seo/{id|latest}?report=…&search=…` : tirages et détail.
+- `GET /ads?platform=…&group=day|hour|date_hour|weekday_hour|campaign|ad|keyword|search_term|device|country&from=…&to=…&sort=…`.
+- `POST /sync/inbound`, `/sync/seo` (`days`), `/sync/ads` (`platform`, `days`) : permission `sync:run`, `Idempotency-Key` obligatoire.
+
+Les jetons et clés des connexions ne sont jamais exposés. La boîte mail et le pilotage des campagnes ne sont pas accessibles aux agents.
+Fonctions à déployer ensemble : `crm-api`, `mailbox`, `google-seo` (avec `--no-verify-jwt`), `ads-sync`.
+
 ## Déploiement Supabase
 
 Les migrations doivent être appliquées avant les fonctions :

@@ -1,191 +1,437 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Inbox, Loader2, PenSquare, RefreshCw, Search, Send, X } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertOctagon, Archive, ArrowLeft, ChevronLeft, ChevronRight, Folder, FolderInput, FolderPlus, Inbox, Loader2, Mail, MailOpen, Maximize2, Menu as MenuIcon, Minimize2, Pencil, RefreshCw, Star, Tag, Trash2, Undo2, X, Check, MailCheck } from 'lucide-react';
 import type { Template } from '../types/database';
+import { Filters, Label, Message, NO_FILTERS, SYSTEM_FOLDERS, Thread, TreeNode, buildQuery, buildTree, call, flattenTree, knownThreads, mergeThreads } from './mail/api';
+import FolderTree from './mail/FolderTree';
+import FilterBar from './mail/FilterBar';
+import ThreadList from './mail/ThreadList';
+import Reader from './mail/Reader';
+import Composer, { Draft, emptyDraft } from './mail/Composer';
+import { Dialog, IconButton, Menu, MenuItem, MenuSeparator, inputClass } from './mail/ui';
 
-type Thread = { id: string; count: number; subject: string; from: string; to: string; snippet: string; date: string | null; unread: boolean };
-type Message = { id: string; from: string; to: string; date: string | null; subject: string; messageId: string; references: string; html: string; text: string };
 type Status = { connected: boolean; email?: string; code?: string; error?: string };
+type Change = { add?: string[]; remove?: string[] };
+type Toast = { text: string; error?: boolean; undo?: () => void };
+type MenuState =
+  | { kind: 'threads'; view: 'main' | 'move' | 'tag'; ids: string[]; x: number; y: number }
+  | { kind: 'label'; label: Label; x: number; y: number };
+type DialogState =
+  | { kind: 'create'; parent: string; moveIds?: string[] }
+  | { kind: 'rename'; label: Label }
+  | { kind: 'delete'; label: Label };
 
-const call = async <T,>(body: Record<string, unknown>): Promise<T & { error?: string; code?: string }> => {
-  const { data, error } = await supabase.functions.invoke('mailbox', { body });
-  if (error) {
-    let detail: { error?: string; code?: string } = {};
-    try { detail = await (error as unknown as { context: Response }).context.json(); } catch { /* corps vide */ }
-    return { error: detail.error || error.message, code: detail.code || 'error' } as T & { error?: string; code?: string };
-  }
-  return data as T & { error?: string; code?: string };
-};
-
-const nameOf = (value: string) => value.replace(/<.*>/, '').replace(/"/g, '').trim() || value;
-const addressOf = (value: string) => value.match(/<([^>]+)>/)?.[1] ?? value.trim();
-const when = (iso: string | null) => {
-  if (!iso) return '';
-  const d = new Date(iso); const same = d.toDateString() === new Date().toDateString();
-  return same ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-};
+const FOLDER_NAMES = Object.fromEntries(SYSTEM_FOLDERS.map(f => [f.id, f.name]));
+const isUserFolder = (id: string) => !(id in FOLDER_NAMES);
 
 export default function Mailbox({ templates }: { templates: Template[] }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [folder, setFolder] = useState<'inbox' | 'sent'>('inbox');
-  const [query, setQuery] = useState('');
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [folder, setFolder] = useState('INBOX');
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [pages, setPages] = useState<string[]>(['']);
+  const [nextPage, setNextPage] = useState<string | null>(null);
   const [threads, setThreads] = useState<Thread[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [openThread, setOpenThread] = useState<Thread | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [reply, setReply] = useState('');
-  const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [compose, setCompose] = useState<{ to: string; subject: string; text: string } | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [dialogName, setDialogName] = useState('');
+  const [dialogParent, setDialogParent] = useState('');
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [compose, setCompose] = useState<Draft | null>(null);
+  const [signature, setSignature] = useState('');
+  const [sidebar, setSidebar] = useState(false);
+  const [full, setFull] = useState(false);
+  const listRequest = useRef(0);
+  const openId = useRef<string | null>(null);
 
-  const load = useCallback(async (f = folder, q = query) => {
-    setLoading(true);
-    const r = await call<{ threads: Thread[] }>({ action: 'list', folder: f, q });
+  const tree = useMemo(() => buildTree(labels), [labels]);
+  const folders = useMemo(() => flattenTree(tree), [tree]);
+  const page = pages[pages.length - 1];
+
+  const loadLabels = useCallback(async () => {
+    const r = await call<{ labels: Label[] }>({ action: 'labels' });
+    if (!r.error) setLabels(r.labels ?? []);
+  }, []);
+
+  const load = useCallback(async (silent = false) => {
+    const request = ++listRequest.current;
+    if (!silent) setLoading(true);
+    const everywhere = filters.everywhere && buildQuery(filters) !== '';
+    const r = await call<{ threads: (Thread | { id: string; cached: true })[]; nextPageToken: string | null }>({ action: 'list', labelId: everywhere || folder === 'ALL' ? '' : folder, q: buildQuery(filters), pageToken: page || undefined, known: knownThreads() });
+    if (request !== listRequest.current) return; // une demande plus récente a pris le relais
     setLoading(false);
-    if (r.error) { setStatus({ connected: false, code: r.code, error: r.error }); return; }
-    setStatus(s => ({ connected: true, email: s?.email }));
-    setThreads(r.threads ?? []);
-  }, [folder, query]);
+    // L'actualisation automatique reste silencieuse quand Gmail demande de patienter.
+    if (r.error) { if (!silent || r.code !== 'quota') setToast({ text: r.error, error: true }); return; }
+    setThreads(mergeThreads(r.threads ?? [])); setNextPage(r.nextPageToken);
+  }, [folder, filters, page]);
+
+  const connect = useCallback(async () => {
+    setStatus(null);
+    const r = await call<{ connected: boolean; email: string; api?: number }>({ action: 'status' });
+    if (r.error || !r.connected) { setStatus({ connected: false, code: r.code, error: r.error }); return; }
+    // Une fonction trop ancienne renvoie des données incomplètes qui feraient planter la page.
+    if ((r.api ?? 1) < 2) { setStatus({ connected: false, code: 'outdated' }); return; }
+    setStatus({ connected: true, email: r.email });
+    const s = await call<{ signature: string }>({ action: 'signature' });
+    if (!s.error) setSignature(s.signature);
+  }, []);
+
+  useEffect(() => { void connect(); }, [connect]);
+  useEffect(() => { if (status?.connected) { void load(); void loadLabels(); } }, [status?.connected, load, loadLabels]);
+
+  // Actualisation automatique, seulement quand l'onglet est visible.
+  useEffect(() => {
+    if (!status?.connected) return;
+    const timer = window.setInterval(() => { if (!document.hidden) { void load(true); void loadLabels(); } }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [status?.connected, load, loadLabels]);
 
   useEffect(() => {
-    (async () => {
-      const r = await call<{ connected: boolean; email: string }>({ action: 'status' });
-      if (r.error || !r.connected) { setStatus({ connected: false, code: r.code, error: r.error }); return; }
-      setStatus({ connected: true, email: r.email });
-      void load('inbox', '');
-    })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), toast.error ? 9000 : 6000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
-  const openThread = async (id: string) => {
-    setOpenId(id); setMessages([]); setReply(''); setNotice(null);
-    const r = await call<{ messages: Message[] }>({ action: 'thread', id });
-    if (r.error) setNotice({ ok: false, text: r.error }); else setMessages(r.messages ?? []);
+  const closeThread = () => { openId.current = null; setOpenThread(null); setMessages([]); };
+  const goTo = (id: string) => { setFolder(id); setPages(['']); setSelected(new Set()); setSidebar(false); setThreads([]); closeThread(); };
+
+  const nameOfFolder = (id: string) => FOLDER_NAMES[id] ?? labels.find(l => l.id === id)?.name ?? id;
+
+  // ─── Actions sur les conversations ───
+  const patchThreads = (ids: string[], change: Change) => {
+    const apply = (t: Thread): Thread => {
+      if (!ids.includes(t.id)) return t;
+      const labelIds = [...new Set([...t.labelIds.filter(l => !change.remove?.includes(l)), ...(change.add ?? [])])];
+      return { ...t, labelIds, unread: labelIds.includes('UNREAD'), starred: labelIds.includes('STARRED') };
+    };
+    setThreads(list => list.map(apply));
+    setOpenThread(t => t && apply(t));
   };
 
-  const send = async (payload: Record<string, unknown>, done: () => void) => {
-    setSending(true); setNotice(null);
-    const r = await call<{ success: boolean }>({ action: 'send', ...payload });
-    setSending(false);
-    if (r.error) { setNotice({ ok: false, text: r.error }); return; }
-    setNotice({ ok: true, text: 'Message envoyé.' }); done();
-    if (openId) void openThread(openId);
-    void load();
+  const run = async (body: Record<string, unknown>) => {
+    const r = await call<{ success: boolean }>(body);
+    if (r.error) { setToast({ text: r.error, error: true }); void load(true); return false; }
+    return true;
   };
 
-  const sendReply = () => {
-    const last = messages[messages.length - 1]; if (!last || !reply.trim() || !status?.email) return;
-    const mine = last.from.toLowerCase().includes(status.email.toLowerCase());
-    const to = addressOf(mine ? last.to : last.from);
-    const subject = /^re:/i.test(last.subject) ? last.subject : `Re: ${last.subject}`;
-    void send({ to, subject, text: reply.trim(), threadId: openId, inReplyTo: last.messageId, references: [last.references, last.messageId].filter(Boolean).join(' ') }, () => setReply(''));
+  const modify = async (ids: string[], change: Change) => {
+    patchThreads(ids, change);
+    const ok = await run({ action: 'modify', ids, ...change });
+    void loadLabels();
+    return ok;
   };
 
-  // État non connecté : guide de connexion
+  // Retire les lignes de la vue, puis propose d'annuler.
+  const leave = (ids: string[]) => {
+    setThreads(list => list.filter(t => !ids.includes(t.id)));
+    setSelected(new Set());
+    if (openId.current && ids.includes(openId.current)) closeThread();
+  };
+  const count = (ids: string[]) => ids.length > 1 ? `${ids.length} conversations` : 'Conversation';
+  const done = (text: string, undo: () => Promise<unknown>) => {
+    setToast({ text, undo: () => { setToast(null); void undo().then(() => { void load(true); void loadLabels(); }); } });
+    void loadLabels();
+  };
+
+  const trash = async (ids: string[]) => {
+    leave(ids);
+    if (await run({ action: 'trash', ids })) done(`${count(ids)} dans la corbeille`, () => run({ action: 'untrash', ids }));
+  };
+
+  const move = async (ids: string[], target: string) => {
+    if (target === folder) return;
+    if (target === 'TRASH') return trash(ids);
+    if (target === 'STARRED') { if (await modify(ids, { add: ['STARRED'] })) setToast({ text: `${count(ids)} ajoutée aux suivis` }); return; }
+    // « Déplacer » comme dans Gmail : le dossier cible est ajouté, l'emplacement actuel retiré.
+    const add = target === 'ALL' ? [] : [target];
+    const remove = [...new Set([...(isUserFolder(folder) || folder === 'SPAM' ? [folder] : []), ...(target !== 'INBOX' ? ['INBOX'] : []), ...(target === 'SPAM' ? [] : ['SPAM'])])].filter(id => !add.includes(id));
+    // L'état précédent de chaque conversation permet une annulation exacte.
+    const before = threads.filter(t => ids.includes(t.id)).map(t => ({ id: t.id, labelIds: t.labelIds }));
+    const fromTrash = folder === 'TRASH';
+    leave(ids);
+    if (fromTrash && !await run({ action: 'untrash', ids })) return;
+    if (!await run({ action: 'modify', ids, add, remove })) return;
+    done(`${count(ids)} → ${nameOfFolder(target)}`, async () => {
+      for (const item of before) {
+        const restore = remove.filter(l => item.labelIds.includes(l));
+        const drop = add.filter(l => !item.labelIds.includes(l));
+        if (restore.length || drop.length) await run({ action: 'modify', ids: [item.id], add: restore, remove: drop });
+      }
+      if (fromTrash) await run({ action: 'trash', ids });
+    });
+  };
+
+  const archive = async (ids: string[]) => {
+    if (folder === 'INBOX') leave(ids); else patchThreads(ids, { remove: ['INBOX'] });
+    setSelected(new Set());
+    if (await run({ action: 'modify', ids, remove: ['INBOX'] })) done(`${count(ids)} archivée`, () => run({ action: 'modify', ids, add: ['INBOX'] }));
+  };
+
+  const markRead = (ids: string[], read: boolean) => void modify(ids, read ? { remove: ['UNREAD'] } : { add: ['UNREAD'] });
+  const restore = async (ids: string[]) => { leave(ids); if (await run({ action: 'untrash', ids })) { await run({ action: 'modify', ids, add: ['INBOX'] }); setToast({ text: `${count(ids)} restaurée` }); void loadLabels(); } };
+
+  const open = async (thread: Thread) => {
+    openId.current = thread.id; setOpenThread(thread); setMessages([]); setSelected(new Set());
+    const r = await call<{ messages: Message[] }>({ action: 'thread', id: thread.id });
+    if (openId.current !== thread.id) return;
+    if (r.error) { setToast({ text: r.error, error: true }); closeThread(); return; }
+    setMessages(r.messages ?? []);
+    if (thread.unread) markRead([thread.id], true);
+  };
+
+  // ─── Dossiers ───
+  const openDialog = (state: DialogState) => {
+    setMenu(null); setDialog(state);
+    setDialogParent(state.kind === 'create' ? state.parent : '');
+    setDialogName(state.kind === 'rename' ? state.label.name : '');
+  };
+
+  const confirmDialog = async () => {
+    const current = dialog; if (!current) return;
+    setDialog(null);
+    if (current.kind === 'create') {
+      const r = await call<{ id: string; name: string }>({ action: 'label_create', name: [dialogParent, dialogName].filter(Boolean).join('/') });
+      if (r.error) { setToast({ text: r.error, error: true }); return; }
+      setLabels(list => [...list, { id: r.id, name: r.name, type: 'user', unread: 0, total: 0 }]);
+      if (current.moveIds) await move(current.moveIds, r.id); else setToast({ text: `Dossier « ${r.name} » créé` });
+      return;
+    }
+    const ok = await run({ action: current.kind === 'rename' ? 'label_rename' : 'label_delete', id: current.label.id, name: dialogName });
+    await loadLabels();
+    if (!ok) return;
+    if (current.kind === 'delete' && folder === current.label.id) goTo('INBOX'); else void load(true);
+    setToast({ text: current.kind === 'rename' ? 'Dossier renommé' : 'Dossier supprimé. Les mails sont conservés.' });
+  };
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (menu || dialog || target.closest('input,textarea,select')) return;
+      const ids = selected.size ? [...selected] : openThread ? [openThread.id] : [];
+      if (e.key === 'Escape') { if (selected.size) setSelected(new Set()); else if (openThread) closeThread(); else setFull(false); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && ids.length && folder !== 'TRASH') { e.preventDefault(); void trash(ids); }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+
+  // ─── Écrans de connexion ───
   if (status && !status.connected) {
+    if (status.code === 'quota') {
+      return (
+        <div className="mx-auto max-w-xl rounded-xl border border-slate-200 bg-white p-8 text-center">
+          <h2 className="text-lg font-semibold text-slate-900">Gmail demande de patienter</h2>
+          <p className="mt-2 text-sm text-slate-500">{status.error}</p>
+          <button onClick={() => void connect()} className="mt-6 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"><RefreshCw className="h-4 w-4" />Réessayer</button>
+        </div>
+      );
+    }
+    if (status.code === 'outdated') {
+      return (
+        <div className="mx-auto max-w-xl rounded-xl border border-slate-200 bg-white p-8 text-center">
+          <h2 className="text-lg font-semibold text-slate-900">Mise à jour du serveur nécessaire</h2>
+          <p className="mt-2 text-sm text-slate-500">La fonction <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">mailbox</code> en ligne sur Supabase est plus ancienne que cette interface. Déployez-la, puis vérifiez à nouveau.</p>
+          <button onClick={() => void connect()} className="mt-6 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"><RefreshCw className="h-4 w-4" />Vérifier à nouveau</button>
+        </div>
+      );
+    }
     const scope = status.code === 'missing_scope';
     return (
       <div className="mx-auto max-w-xl rounded-xl border border-slate-200 bg-white p-8 text-center">
         <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100"><Inbox className="h-5 w-5 text-slate-500" /></div>
         <h2 className="text-lg font-semibold text-slate-900">Connectez votre boîte mail</h2>
         <p className="mt-2 text-sm text-slate-500">{scope
-          ? "Votre connexion Gmail permet d'envoyer mais pas de lire les messages. Autorisez à nouveau le compte avec les droits « gmail.modify » pour afficher et traiter vos conversations."
-          : "Lisez vos conversations Gmail, répondez et écrivez directement depuis le CRM. Chaque message envoyé à un contact est ajouté à son historique."}</p>
-        <ol className="mx-auto mt-5 max-w-sm space-y-2 text-left text-sm text-slate-600">
-          <li><span className="mr-2 font-semibold text-slate-900">1.</span>Déployez la fonction <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">mailbox</code> sur Supabase.</li>
-          <li><span className="mr-2 font-semibold text-slate-900">2.</span>Renseignez les secrets <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">GMAIL_CLIENT_ID</code>, <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">GMAIL_CLIENT_SECRET</code> et <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">GMAIL_REFRESH_TOKEN</code>.</li>
-          <li><span className="mr-2 font-semibold text-slate-900">3.</span>Autorisez le compte avec la portée <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">gmail.modify</code>.</li>
-        </ol>
+          ? "L'autorisation Gmail est absente, expirée ou insuffisante pour lire et classer les messages."
+          : 'Lisez, classez et envoyez vos mails Gmail directement depuis le CRM.'}</p>
+        <p className="mt-4 text-sm text-slate-600">Pour autoriser la boîte, lancez <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">node scripts/gmail-autoriser.mjs</code> dans le projet.</p>
         {status.error && <p className="mt-5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">{status.error}</p>}
-        <button onClick={() => { setStatus(null); void (async () => { const r = await call<{ connected: boolean; email: string }>({ action: 'status' }); if (r.error || !r.connected) setStatus({ connected: false, code: r.code, error: r.error }); else { setStatus({ connected: true, email: r.email }); void load('inbox', ''); } })(); }}
-          className="mt-6 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"><RefreshCw className="h-4 w-4" />Vérifier la connexion</button>
+        <button onClick={() => void connect()} className="mt-6 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"><RefreshCw className="h-4 w-4" />Vérifier la connexion</button>
       </div>
     );
   }
   if (!status) return <div className="flex h-64 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>;
 
+  // ─── Barre d'actions (sélection ou conversation ouverte) ───
+  const targets = openThread ? [openThread.id] : [...selected];
+  const chosen = openThread ? [openThread] : threads.filter(t => selected.has(t.id));
+  const anyUnread = chosen.some(t => t.unread);
+  const menuAt = (view: 'move' | 'tag') => (e: React.MouseEvent) => { const box = e.currentTarget.getBoundingClientRect(); setMenu({ kind: 'threads', view, ids: targets, x: box.left, y: box.bottom + 4 }); };
+
+  const actions = (
+    <>
+      {folder === 'TRASH'
+        ? <IconButton title="Restaurer" onClick={() => void restore(targets)}><Undo2 className="h-4 w-4" /></IconButton>
+        : <>
+          <IconButton title="Archiver" onClick={() => void archive(targets)}><Archive className="h-4 w-4" /></IconButton>
+          <button type="button" onClick={() => void trash(targets)} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" />Corbeille</button>
+        </>}
+      <button type="button" onClick={menuAt('move')} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"><FolderInput className="h-4 w-4" />Déplacer vers…</button>
+      <IconButton title="Ajouter à un dossier sans déplacer" onClick={menuAt('tag')}><Tag className="h-4 w-4" /></IconButton>
+      <IconButton title={anyUnread ? 'Marquer comme lu' : 'Marquer comme non lu'} onClick={() => { markRead(targets, anyUnread); if (openThread && !anyUnread) closeThread(); }}>{anyUnread ? <MailOpen className="h-4 w-4" /> : <Mail className="h-4 w-4" />}</IconButton>
+      <IconButton title="Signaler comme spam" onClick={() => void move(targets, 'SPAM')}><AlertOctagon className="h-4 w-4" /></IconButton>
+    </>
+  );
+
+  const allChecked = threads.length > 0 && selected.size === threads.length;
+
+  // ─── Contenu du menu contextuel ───
+  const menuContent = () => {
+    if (!menu) return null;
+    if (menu.kind === 'label') {
+      return (<>
+        <MenuItem icon={<FolderPlus className="h-4 w-4" />} onClick={() => openDialog({ kind: 'create', parent: menu.label.name })}>Nouveau sous-dossier</MenuItem>
+        <MenuItem icon={<Pencil className="h-4 w-4" />} onClick={() => openDialog({ kind: 'rename', label: menu.label })}>Renommer</MenuItem>
+        <MenuSeparator />
+        <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onClick={() => openDialog({ kind: 'delete', label: menu.label })}>Supprimer le dossier</MenuItem>
+      </>);
+    }
+    const { ids, view } = menu;
+    const items = threads.filter(t => ids.includes(t.id));
+    if (openThread && ids.includes(openThread.id) && !items.length) items.push(openThread);
+    const close = (action: () => void) => () => { setMenu(null); action(); };
+
+    if (view !== 'main') {
+      const has = (id: string) => items.length > 0 && items.every(t => t.labelIds.includes(id));
+      const row = (node: TreeNode) => (
+        <MenuItem key={node.label.id} indent={node.depth} icon={<Folder className="h-4 w-4 flex-shrink-0 text-slate-400" />}
+          trailing={view === 'tag' && has(node.label.id) ? <Check className="h-4 w-4" /> : null}
+          onClick={close(() => view === 'move' ? void move(ids, node.label.id) : void modify(ids, has(node.label.id) ? { remove: [node.label.id] } : { add: [node.label.id] }))}>{node.name}</MenuItem>
+      );
+      return (<>
+        <p className="px-2.5 py-1 text-xs font-medium text-slate-400">{view === 'move' ? 'Déplacer vers' : 'Ajouter / retirer un dossier'}</p>
+        {view === 'move' && folder !== 'INBOX' && <MenuItem icon={<Inbox className="h-4 w-4" />} onClick={close(() => void move(ids, 'INBOX'))}>Boîte de réception</MenuItem>}
+        {folders.map(row)}
+        <MenuSeparator />
+        <MenuItem icon={<FolderPlus className="h-4 w-4" />} onClick={() => openDialog({ kind: 'create', parent: '', moveIds: ids })}>Nouveau dossier…</MenuItem>
+      </>);
+    }
+
+    const single = ids.length === 1 ? items[0] : undefined;
+    const unread = items.some(t => t.unread);
+    const starred = items.every(t => t.starred);
+    return (<>
+      {ids.length > 1 && <p className="px-2.5 py-1 text-xs font-medium text-slate-400">{ids.length} conversations</p>}
+      {single && <MenuItem icon={<MailCheck className="h-4 w-4" />} onClick={close(() => void open(single))}>Ouvrir</MenuItem>}
+      <MenuItem icon={<FolderInput className="h-4 w-4" />} trailing={<ChevronRight className="h-4 w-4 text-slate-400" />} onClick={() => setMenu({ ...menu, view: 'move' })}>Déplacer vers…</MenuItem>
+      <MenuItem icon={<Tag className="h-4 w-4" />} trailing={<ChevronRight className="h-4 w-4 text-slate-400" />} onClick={() => setMenu({ ...menu, view: 'tag' })}>Ajouter à un dossier…</MenuItem>
+      <MenuItem icon={<FolderPlus className="h-4 w-4" />} onClick={() => openDialog({ kind: 'create', parent: '', moveIds: ids })}>Nouveau dossier…</MenuItem>
+      <MenuSeparator />
+      <MenuItem icon={unread ? <MailOpen className="h-4 w-4" /> : <Mail className="h-4 w-4" />} onClick={close(() => markRead(ids, unread))}>{unread ? 'Marquer comme lu' : 'Marquer comme non lu'}</MenuItem>
+      <MenuItem icon={<Star className="h-4 w-4" />} onClick={close(() => void modify(ids, starred ? { remove: ['STARRED'] } : { add: ['STARRED'] }))}>{starred ? 'Ne plus suivre' : 'Suivre'}</MenuItem>
+      {folder !== 'TRASH' && <MenuItem icon={<Archive className="h-4 w-4" />} onClick={close(() => void archive(ids))}>Archiver</MenuItem>}
+      {folder === 'SPAM'
+        ? <MenuItem icon={<Inbox className="h-4 w-4" />} onClick={close(() => void move(ids, 'INBOX'))}>Ce n'est pas du spam</MenuItem>
+        : <MenuItem icon={<AlertOctagon className="h-4 w-4" />} onClick={close(() => void move(ids, 'SPAM'))}>Signaler comme spam</MenuItem>}
+      <MenuSeparator />
+      {folder === 'TRASH'
+        ? <MenuItem icon={<Undo2 className="h-4 w-4" />} onClick={close(() => void restore(ids))}>Restaurer</MenuItem>
+        : <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onClick={close(() => void trash(ids))}>Mettre à la corbeille</MenuItem>}
+    </>);
+  };
+
+  const chips = openThread && openThread.labelIds.map(id => labels.find(l => l.id === id && l.type === 'user')).filter((l): l is Label => Boolean(l)).map(l => (
+    <span key={l.id} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{l.name}
+      <button type="button" aria-label={`Retirer de ${l.name}`} onClick={() => void modify([openThread.id], { remove: [l.id] })}><X className="h-3 w-3" /></button>
+    </span>
+  ));
+
   return (
-    <div className="grid h-[calc(100vh-15rem)] min-h-[480px] overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-[340px_minmax(0,1fr)]">
-      {/* Liste des conversations */}
-      <div className={`flex min-h-0 flex-col border-slate-200 lg:border-r ${openId ? 'hidden lg:flex' : 'flex'}`}>
-        <div className="space-y-3 border-b border-slate-200 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
-              {(['inbox', 'sent'] as const).map(f => <button key={f} onClick={() => { setFolder(f); void load(f, query); }} className={`rounded-md px-3 py-1 font-medium ${folder === f ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>{f === 'inbox' ? 'Réception' : 'Envoyés'}</button>)}
-            </div>
-            <div className="flex gap-1">
-              <button onClick={() => void load()} title="Actualiser" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
-              <button onClick={() => setCompose({ to: '', subject: '', text: '' })} title="Nouveau message" className="rounded-lg bg-slate-900 p-2 text-white hover:bg-slate-800"><PenSquare className="h-4 w-4" /></button>
-            </div>
-          </div>
-          <form onSubmit={e => { e.preventDefault(); void load(folder, query); }} className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Rechercher dans la boîte…" className="w-full rounded-lg border border-slate-300 py-1.5 pl-9 pr-3 text-sm focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200" />
-          </form>
-          {status.email && <p className="truncate text-xs text-slate-400">Connecté : {status.email}</p>}
+    <div className={full ? 'fixed inset-0 z-[1100] flex bg-white' : 'relative flex h-[calc(100vh-13rem)] min-h-[560px] overflow-clip rounded-xl border border-slate-200 bg-white'}>
+      {/* Dossiers */}
+      {sidebar && <div className="absolute inset-0 z-10 bg-black/20 md:hidden" onClick={() => setSidebar(false)} />}
+      <div className={`${sidebar ? 'absolute inset-y-0 left-0 z-20 shadow-xl' : 'hidden'} w-60 flex-shrink-0 border-r border-slate-200 md:static md:block md:shadow-none xl:w-64`}>
+        <FolderTree labels={labels} tree={tree} current={folder} onSelect={goTo} onDropThreads={(target, ids) => void move(ids, target)}
+          onLabelMenu={(label, x, y) => setMenu({ kind: 'label', label, x, y })} onNewFolder={() => openDialog({ kind: 'create', parent: '' })}
+          onCompose={() => { setCompose(c => c ?? emptyDraft()); setSidebar(false); }} />
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!openThread && <FilterBar value={filters} onChange={f => { setFilters(f); setPages(['']); setSelected(new Set()); }} />}
+
+        {/* Barre d'outils */}
+        <div className="flex min-h-[48px] flex-wrap items-center gap-1 border-b border-slate-200 px-2 py-1">
+          <span className="md:hidden"><IconButton title="Dossiers" onClick={() => setSidebar(true)}><MenuIcon className="h-4 w-4" /></IconButton></span>
+          {openThread ? <>
+            <IconButton title="Retour à la liste" onClick={closeThread}><ArrowLeft className="h-4 w-4" /></IconButton>
+            {actions}
+          </> : <>
+            <input type="checkbox" checked={allChecked} ref={node => { if (node) node.indeterminate = selected.size > 0 && !allChecked; }} onChange={() => setSelected(allChecked ? new Set() : new Set(threads.map(t => t.id)))} aria-label="Tout sélectionner" className="ml-1.5 mr-2 h-4 w-4 rounded border-slate-300" />
+            {selected.size > 0 ? <>
+              <span className="mr-1 text-sm font-semibold text-slate-900">{selected.size} sélectionnée{selected.size > 1 ? 's' : ''}</span>
+              {actions}
+              <IconButton title="Annuler la sélection" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /></IconButton>
+            </> : <>
+              <IconButton title="Actualiser" onClick={() => { void load(); void loadLabels(); }}><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></IconButton>
+              <span className="truncate text-sm font-semibold text-slate-900">{nameOfFolder(folder)}</span>
+              <span className="hidden truncate text-xs text-slate-400 lg:inline">· {status.email}</span>
+            </>}
+          </>}
+          <span className="ml-auto flex items-center">
+            {!openThread && <>
+              <IconButton title="Page précédente" disabled={pages.length === 1} onClick={() => { setPages(p => p.slice(0, -1)); setSelected(new Set()); }}><ChevronLeft className="h-4 w-4" /></IconButton>
+              <span className="text-xs text-slate-400">Page {pages.length}</span>
+              <IconButton title="Page suivante" disabled={!nextPage} onClick={() => { if (nextPage) { setPages(p => [...p, nextPage]); setSelected(new Set()); } }}><ChevronRight className="h-4 w-4" /></IconButton>
+            </>}
+            <IconButton title={full ? 'Quitter le plein écran' : 'Plein écran'} onClick={() => setFull(f => !f)}>{full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</IconButton>
+          </span>
         </div>
-        <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
-          {threads.map(t => (
-            <li key={t.id}><button onClick={() => void openThread(t.id)} className={`block w-full px-4 py-3 text-left hover:bg-slate-50 ${openId === t.id ? 'bg-slate-50' : ''}`}>
-              <span className="flex items-baseline justify-between gap-2"><span className={`truncate text-sm ${t.unread ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>{nameOf(folder === 'sent' ? t.to : t.from)}</span><span className="flex-shrink-0 text-xs text-slate-400">{when(t.date)}</span></span>
-              <span className={`mt-0.5 block truncate text-sm ${t.unread ? 'font-medium text-slate-900' : 'text-slate-600'}`}>{t.subject}{t.count > 1 && <span className="ml-1.5 text-xs text-slate-400">{t.count}</span>}</span>
-              <span className="mt-0.5 block truncate text-xs text-slate-400">{t.snippet}</span>
-            </button></li>
-          ))}
-          {!loading && threads.length === 0 && <li className="px-4 py-12 text-center text-sm text-slate-400">Aucune conversation.</li>}
-        </ul>
+
+        {/* Liste ou conversation */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {openThread ? (
+            messages.length === 0
+              ? <Loader2 className="mx-auto mt-16 h-5 w-5 animate-spin text-slate-400" />
+              : <Reader key={openThread.id} threadId={openThread.id} messages={messages} me={status.email ?? ''} templates={templates.filter(t => t.type === 'Email')} signature={signature} labelChips={chips}
+                  onError={text => setToast({ text, error: true })}
+                  onSent={() => { setToast({ text: 'Message envoyé' }); void open({ ...openThread, unread: false }); void load(true); }} />
+          ) : loading && threads.length === 0 ? (
+            <Loader2 className="mx-auto mt-16 h-5 w-5 animate-spin text-slate-400" />
+          ) : threads.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-20 text-sm text-slate-400"><Inbox className="h-6 w-6" />Aucune conversation.</div>
+          ) : (
+            <ThreadList threads={threads} labels={labels} folder={folder} me={status.email ?? ''} selected={selected} onSelect={setSelected} onOpen={t => void open(t)}
+              onMenu={(ids, x, y) => setMenu({ kind: 'threads', view: 'main', ids, x, y })}
+              onStar={t => void modify([t.id], t.starred ? { remove: ['STARRED'] } : { add: ['STARRED'] })}
+              onArchive={ids => void archive(ids)} onTrash={ids => void trash(ids)} onRead={markRead} />
+          )}
+        </div>
       </div>
 
-      {/* Conversation */}
-      <div className={`min-h-0 flex-col ${openId ? 'flex' : 'hidden lg:flex'}`}>
-        {!openId ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-slate-400"><Inbox className="h-6 w-6" />Sélectionnez une conversation</div>
-        ) : (
-          <>
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-              <h2 className="truncate text-sm font-semibold text-slate-900">{messages[0]?.subject || '…'}</h2>
-              <button onClick={() => setOpenId(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden"><X className="h-4 w-4" /></button>
-            </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-              {messages.length === 0 && <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-400" />}
-              {messages.map(m => (
-                <article key={m.id} className="rounded-xl border border-slate-200">
-                  <header className="flex items-baseline justify-between gap-3 border-b border-slate-100 px-4 py-2.5"><span className="truncate text-sm font-medium text-slate-900">{nameOf(m.from)}</span><span className="flex-shrink-0 text-xs text-slate-400">{m.date ? new Date(m.date).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span></header>
-                  {m.html
-                    ? <iframe title={m.id} sandbox="" srcDoc={`<base target="_blank"><style>body{font:14px/1.5 Arial,sans-serif;color:#171717;margin:12px}img{max-width:100%}</style>${m.html}`} className="h-72 w-full rounded-b-xl" />
-                    : <pre className="whitespace-pre-wrap px-4 py-3 font-sans text-sm text-slate-700">{m.text}</pre>}
-                </article>
-              ))}
-            </div>
-            <div className="border-t border-slate-200 p-4">
-              {notice && <p className={`mb-2 text-sm ${notice.ok ? 'text-emerald-600' : 'text-red-600'}`}>{notice.text}</p>}
-              <textarea value={reply} onChange={e => setReply(e.target.value)} rows={3} placeholder="Écrire une réponse…" className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200" />
-              <div className="mt-2 flex justify-end"><button onClick={sendReply} disabled={sending || !reply.trim() || messages.length === 0} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Répondre</button></div>
-            </div>
-          </>
-        )}
-      </div>
+      {menu && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>{menuContent()}</Menu>}
 
-      {/* Nouveau message */}
-      {compose && (
-        <div className="fixed inset-0 z-[1200] flex items-end justify-center bg-black/30 p-0 sm:items-center sm:p-4">
-          <div className="w-full max-w-xl rounded-t-2xl bg-white shadow-xl sm:rounded-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3"><h3 className="text-sm font-semibold text-slate-900">Nouveau message</h3><button onClick={() => setCompose(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
-            <div className="space-y-3 p-5">
-              <input value={compose.to} onChange={e => setCompose({ ...compose, to: e.target.value })} placeholder="Destinataire (email)" type="email" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200" />
-              <input value={compose.subject} onChange={e => setCompose({ ...compose, subject: e.target.value })} placeholder="Objet" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200" />
-              {templates.length > 0 && (
-                <select defaultValue="" onChange={e => { const t = templates.find(x => x.id === e.target.value); if (t) setCompose(c => c && ({ ...c, subject: c.subject || t.objet || t.titre, text: t.contenu.replace(/<[^>]+>/g, '') })); }} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-600">
-                  <option value="">Utiliser un modèle…</option>{templates.filter(t => t.type === 'Email').map(t => <option key={t.id} value={t.id}>{t.titre}</option>)}
-                </select>
-              )}
-              <textarea value={compose.text} onChange={e => setCompose({ ...compose, text: e.target.value })} rows={8} placeholder="Votre message…" className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200" />
-              {notice && !notice.ok && <p className="text-sm text-red-600">{notice.text}</p>}
-            </div>
-            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
-              <button onClick={() => setCompose(null)} className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Annuler</button>
-              <button disabled={sending || !compose.to || !compose.subject || !compose.text} onClick={() => void send({ to: compose.to, subject: compose.subject, text: compose.text }, () => setCompose(null))} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">{sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}Envoyer</button>
-            </div>
-          </div>
+      {dialog?.kind === 'create' && (
+        <Dialog title="Nouveau dossier" confirmLabel={dialog.moveIds ? 'Créer et déplacer' : 'Créer'} disabled={!dialogName.trim()} onClose={() => setDialog(null)} onConfirm={() => void confirmDialog()}>
+          <input autoFocus value={dialogName} onChange={e => setDialogName(e.target.value)} placeholder="Nom du dossier" aria-label="Nom du dossier" className={inputClass} />
+          <label className="block text-xs text-slate-500">Dans
+            <select value={dialogParent} onChange={e => setDialogParent(e.target.value)} className={`${inputClass} mt-1`}>
+              <option value="">Aucun (dossier principal)</option>
+              {folders.map(n => <option key={n.label.id} value={n.label.name}>{n.label.name}</option>)}
+            </select>
+          </label>
+        </Dialog>
+      )}
+      {dialog?.kind === 'rename' && (
+        <Dialog title="Renommer le dossier" confirmLabel="Renommer" disabled={!dialogName.trim()} onClose={() => setDialog(null)} onConfirm={() => void confirmDialog()}>
+          <input autoFocus value={dialogName} onChange={e => setDialogName(e.target.value)} aria-label="Nom du dossier" className={inputClass} />
+          <p className="text-xs text-slate-500">Utilisez « / » pour le ranger dans un autre dossier, par exemple Clients/Devis.</p>
+        </Dialog>
+      )}
+      {dialog?.kind === 'delete' && (
+        <Dialog danger title="Supprimer ce dossier ?" confirmLabel="Supprimer" onClose={() => setDialog(null)} onConfirm={() => void confirmDialog()}>
+          <p>« {dialog.label.name} »{folders.some(n => n.label.name.startsWith(`${dialog.label.name}/`)) ? ' et ses sous-dossiers seront supprimés' : ' sera supprimé'} (aussi dans Gmail). Les mails qu'il contient sont conservés.</p>
+        </Dialog>
+      )}
+
+      {compose && <Composer draft={compose} onChange={setCompose} onClose={() => setCompose(null)} onSent={() => { setCompose(null); setToast({ text: 'Message envoyé' }); void load(true); }} templates={templates.filter(t => t.type === 'Email')} signature={signature} />}
+
+      {toast && (
+        <div role="status" className={`fixed bottom-6 left-1/2 z-[1500] flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2.5 text-sm text-white shadow-xl ${toast.error ? 'bg-red-600' : 'bg-slate-900'}`}>
+          <span>{toast.text}</span>
+          {toast.undo && <button type="button" onClick={toast.undo} className="font-semibold underline">Annuler</button>}
+          <button type="button" aria-label="Fermer" onClick={() => setToast(null)}><X className="h-4 w-4" /></button>
         </div>
       )}
     </div>

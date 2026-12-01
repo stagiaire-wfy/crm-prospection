@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import PageHeader from '../ui/PageHeader';
+import InboundPanel, { InboundRow } from './InboundPanel';
 import { Stat, Panel, Empty, Select, TextInput, Th, Td, pct } from './kit';
 
-type Row = { id: string; prenom: string; nom: string; entreprise: string; statut: string; origine: 'inbound' | 'outbound'; canal: string | null; created_at: string };
+type Row = InboundRow & { origine: 'inbound' | 'outbound' };
 const STATUTS = ['Nouveau', 'En cours', 'Converti', 'Perdu'];
 
 export default function Acquisition() {
@@ -11,7 +12,7 @@ export default function Acquisition() {
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const { data, error: e } = await supabase.from('contacts').select('id, prenom, nom, entreprise, statut, origine, canal, created_at').order('created_at', { ascending: false }).limit(5000);
+    const { data, error: e } = await supabase.from('contacts').select('id, prenom, nom, entreprise, email, telephone, tags, statut, origine, canal, created_at').order('created_at', { ascending: false }).limit(5000);
     if (e) setError(e.message); else setRows((data ?? []) as Row[]);
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -57,6 +58,7 @@ export default function Acquisition() {
         <Stat label="Contacts" value={rows.length} /><Stat label="Outbound" value={out.total} hint={`${pct(out.rate)} convertis`} /><Stat label="Inbound" value={inb.total} hint={`${pct(inb.rate)} convertis`} /><Stat label="Convertis" value={out.conv + inb.conv} />
       </div>
       <div className="mb-5 grid gap-4 lg:grid-cols-2"><Funnel title="Outbound" g={out} /><Funnel title="Inbound" g={inb} /></div>
+      <InboundPanel rows={rows.filter(r => r.origine === 'inbound')} onSynced={load} />
       <div className="mb-5">
         <Panel title="Canaux">
           {canaux.length === 0 ? <Empty>Aucune donnée.</Empty> : (

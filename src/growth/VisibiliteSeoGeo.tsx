@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PageHeader from '../ui/PageHeader';
+import SeoDashboard from './SeoDashboard';
+import GenAiPanel from './GenAiPanel';
 import { Stat, Panel, Empty, btn, btnGhost, Field, TextInput, Select, Th, Td, Pill, today, pct } from './kit';
 
 type Check = { id: string; date: string; type: 'seo' | 'geo'; moteur: string; requete: string; position: number | null; cite: boolean; url: string | null; notes: string | null };
@@ -54,6 +56,8 @@ export default function VisibiliteSeoGeo() {
         ))}
       </div>
       {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
+      {tab === 'geo' ? <GenAiPanel /> : <div className="mb-5"><SeoDashboard /></div>}
+      <h2 className="mb-3 text-sm font-semibold text-slate-900">{tab === 'geo' ? 'Relevés manuels dans les IA' : 'Relevés manuels de positions'}</h2>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Relevés" value={mine.length} />
         {tab === 'geo'

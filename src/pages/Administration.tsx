@@ -496,7 +496,7 @@ export default function Administration({ onOpenContact, section }: { onOpenConta
         permissions: [
           'contacts:read', 'contacts:write', 'interactions:write', 'tasks:write',
           'assignments:write', 'work:read', 'reports:read', 'users:read', 'audit:read',
-          'data:read', 'data:write', 'data:delete',
+          'data:read', 'data:write', 'data:delete', 'sync:run',
         ],
       });
       setGeneratedToken(client.token);

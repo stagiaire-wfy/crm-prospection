@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import PageHeader from '../ui/PageHeader';
+import AdsPilot from './AdsPilot';
 import { Stat, Panel, Empty, btn, btnGhost, Field, TextInput, Select, Th, Td, euros, nf, pct, today } from './kit';
 
 type Campaign = { id: string; plateforme: string; nom: string; statut: string; budget_mensuel: number; objectif: string | null };
@@ -9,6 +10,7 @@ type Stat_ = { campaign_id: string; date: string; impressions: number; clics: nu
 const PLATEFORMES: Record<string, string> = { google_ads: 'Google Ads', chatgpt_ads: 'ChatGPT Ads', meta_ads: 'Meta Ads', autre: 'Autre' };
 
 export default function Publicite() {
+  const [tab, setTab] = useState<'chatgpt_ads' | 'google_ads' | 'manuel'>('chatgpt_ads');
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [stats, setStats] = useState<Stat_[]>([]);
   const [filter, setFilter] = useState('all');
@@ -48,8 +50,12 @@ export default function Publicite() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Publicité" subtitle="Campagnes Google Ads, ChatGPT Ads et autres : dépenses, clics et coût par conversion."
-        actions={<><button className={btnGhost} onClick={() => setMode(mode === 'stats' ? 'none' : 'stats')} disabled={!campaigns.length}>Saisir des résultats</button><button className={btn} onClick={() => setMode(mode === 'campaign' ? 'none' : 'campaign')}><Plus className="h-4 w-4" />Campagne</button></>} />
+      <PageHeader title="Publicité" subtitle="Pilotage de ChatGPT Ads et Google Ads : dépenses, clics et CPC jour par jour et heure par heure."
+        actions={tab !== 'manuel' ? undefined : <><button className={btnGhost} onClick={() => setMode(mode === 'stats' ? 'none' : 'stats')} disabled={!campaigns.length}>Saisir des résultats</button><button className={btn} onClick={() => setMode(mode === 'campaign' ? 'none' : 'campaign')}><Plus className="h-4 w-4" />Campagne</button></>} />
+      <div className="mb-5 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
+        {([['chatgpt_ads', 'ChatGPT Ads'], ['google_ads', 'Google Ads'], ['manuel', 'Saisie manuelle']] as const).map(([id, label]) => <button key={id} onClick={() => setTab(id)} className={`rounded-md px-3.5 py-1.5 font-medium ${tab === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>{label}</button>)}
+      </div>
+      {tab !== 'manuel' ? <AdsPilot key={tab} platform={tab} /> : <>
       {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
       <div className="mb-5 flex flex-wrap gap-1.5">
         {[['all', 'Toutes'], ...Object.entries(PLATEFORMES)].map(([k, v]) => (
@@ -99,6 +105,7 @@ export default function Publicite() {
           </table></div>
         )}
       </Panel>
+      </>}
     </div>
   );
 }

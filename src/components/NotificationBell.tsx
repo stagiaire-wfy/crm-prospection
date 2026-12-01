@@ -25,7 +25,19 @@ export default function NotificationBell({ onNavigate }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const [clientTodos, setClientTodos] = useState<Todo[]>([]);
-  const count = relanceCount + aiWarnings.length + clientTodos.length;
+  // Rapports mensuels à faire (créés le 15 pour chaque client actif).
+  const [reportTasks, setReportTasks] = useState<{ id: string; titre: string }[]>([]);
+  const count = relanceCount + aiWarnings.length + clientTodos.length + reportTasks.length;
+
+  const loadReportTasks = useCallback(async () => {
+    const { data } = await supabase.from('taches').select('id, titre').like('source_key', 'rapport:%').eq('statut', 'En attente').order('titre');
+    setReportTasks(data ?? []);
+  }, []);
+  useEffect(() => {
+    void loadReportTasks();
+    const interval = window.setInterval(() => void loadReportTasks(), 300000);
+    return () => window.clearInterval(interval);
+  }, [loadReportTasks]);
 
   // Suivi clients : réservé aux administrateurs (la RLS ne renvoie rien aux autres comptes).
   const loadClientTodos = useCallback(async () => {
@@ -56,8 +68,8 @@ export default function NotificationBell({ onNavigate }: Props) {
   }, [loadAiWarnings]);
 
   useEffect(() => {
-    if (open) { void loadAiWarnings(); void loadClientTodos(); reload(); }
-  }, [open, loadAiWarnings, loadClientTodos, reload]);
+    if (open) { void loadAiWarnings(); void loadClientTodos(); void loadReportTasks(); reload(); }
+  }, [open, loadAiWarnings, loadClientTodos, loadReportTasks, reload]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -116,6 +128,15 @@ export default function NotificationBell({ onNavigate }: Props) {
             </div>
           ) : (
             <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              {reportTasks.length > 0 && (
+                <div className="bg-blue-50/60 px-4 py-3">
+                  <button type="button" onClick={() => { onNavigate('taches'); setOpen(false); }} className="block w-full text-left">
+                    <span className="block text-sm font-semibold text-slate-900">Rapports clients à faire ({reportTasks.length})</span>
+                    <span className="block text-xs text-blue-700">Voir dans les tâches</span>
+                  </button>
+                  <ul className="mt-1.5 space-y-0.5">{reportTasks.map(task => <li key={task.id} className="truncate text-xs text-slate-600">• {task.titre.replace('Rapport mensuel à faire : ', '')}</li>)}</ul>
+                </div>
+              )}
               {clientTodos.map(todo => (
                 <button key={todo.key} type="button" onClick={() => { onNavigate('adm:/suivi'); setOpen(false); }} className="block w-full px-4 py-3 text-left hover:bg-slate-50">
                   <span className="block truncate text-sm font-semibold text-slate-900">{todo.title}</span>

@@ -61,7 +61,7 @@ const contactId = z.string().uuid().describe("Identifiant UUID du contact");
 const dateTime = z.string().datetime({ offset: true }).describe("Date ISO 8601 avec fuseau horaire");
 
 const server = new McpServer(
-  { name: `crm-${brandName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, version: "1.3.0" },
+  { name: `crm-${brandName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, version: "1.4.0" },
   {
     instructions: [
       `Cette connexion est exclusivement reservee a ${brandName}. Ne melange jamais ses prospects, templates, actions ou rapports avec une autre marque.`,
@@ -75,6 +75,8 @@ const server = new McpServer(
       "Ne choisis jamais un expéditeur d'après la langue, le template ou ton intuition : vérifie et corrige d'abord le champ pays du contact. Le CRM applique ensuite le routage d'email automatiquement.",
       "Demande confirmation à l'utilisateur avant une affectation en masse.",
       "Pour tout le reste du CRM (clients, devis, factures, abonnements, contrats, SEO, contenus, etc.), utilise les outils crm_*_record : crm_list_tables puis crm_describe_table avant d'écrire.",
+      "Fichiers Google Sheets, historique SEO / GEO et publicite : crm_list_sheets, crm_list_seo_snapshots, crm_get_seo_report, crm_get_ads_stats (lecture seule).",
+      "Les chiffres publicitaires sont arretes a la veille. Les outils crm_sync_* actualisent les donnees : ne les lance que si les chiffres sont anciens ou si l'utilisateur le demande.",
       "Demande confirmation avant toute suppression, et avant d'inscrire des contacts à une séquence ou de lancer une campagne email (envois réels).",
     ].join(" "),
   },
@@ -282,6 +284,63 @@ server.registerTool("crm_delete_record", {
   inputSchema: { table, id: recordId, confirm: z.literal(true).describe("true après confirmation de l'utilisateur") },
   annotations: { destructiveHint: true },
 }, async args => execute(() => callApi("DELETE", `data/${args.table}/${args.id}`)));
+
+server.registerTool("crm_list_sheets", {
+  title: "Lister les fichiers Google Sheets",
+  description: "Titre, lien et client de chaque fichier Google Sheets enregistre dans le CRM (lecture seule).",
+  inputSchema: {},
+}, async () => execute(() => callApi("GET", "sheets")));
+
+const seoKind = z.enum(["google_seo", "google_genai"]).default("google_seo").describe("google_seo : Search Console + Analytics ; google_genai : performance IA generative de Google");
+
+server.registerTool("crm_list_seo_snapshots", {
+  title: "Historique des tirages SEO / GEO",
+  description: "Chaque tirage avec sa date, sa periode et ses totaux (clics, impressions, position, sessions...). Sert a comparer l'evolution.",
+  inputSchema: { kind: seoKind, limit: z.number().int().min(1).max(200).default(30) },
+}, async args => execute(() => callApi("GET", "seo", undefined, args)));
+
+server.registerTool("crm_get_seo_report", {
+  title: "Detail d'un tirage SEO / GEO",
+  description: "Sans report : liste les rapports disponibles. Avec report (ex. \"GSC requêtes\") : positions, clics et impressions ligne par ligne.",
+  inputSchema: {
+    snapshot_id: z.string().default("latest").describe("Identifiant du tirage, ou latest"),
+    kind: seoKind, report: z.string().optional(), search: z.string().optional().describe("Mot cle recherche dans les lignes"),
+    limit: z.number().int().min(1).max(1000).default(100), offset: z.number().int().min(0).default(0),
+  },
+}, async ({ snapshot_id, ...query }) => execute(() => callApi("GET", `seo/${encodeURIComponent(snapshot_id)}`, undefined, query)));
+
+const platform = z.enum(["chatgpt_ads", "google_ads"]).default("chatgpt_ads");
+
+server.registerTool("crm_get_ads_stats", {
+  title: "Statistiques publicitaires",
+  description: "Depense, impressions, clics, CTR, CPC, CPM, conversions, regroupes par jour, heure, jour x heure, campagne, annonce, mot cle, appareil ou pays. Lecture seule.",
+  inputSchema: {
+    platform,
+    group: z.enum(["day", "hour", "date_hour", "weekday_hour", "campaign", "ad", "keyword", "search_term", "device", "country"]).default("day"),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    campaign: z.string().optional(),
+    sort: z.enum(["label", "impressions", "clicks", "spend", "conversions", "ctr", "cpc", "cpm", "cpa", "cvr"]).optional(),
+    ascending: z.boolean().optional(), limit: z.number().int().min(1).max(1000).default(200),
+  },
+}, async ({ ascending, ...query }) => execute(() => callApi("GET", "ads", undefined, { ...query, ascending: ascending === undefined ? undefined : String(ascending) })));
+
+server.registerTool("crm_sync_inbound", {
+  title: "Importer les nouveaux prospects inbound",
+  description: "Lit les nouveaux formulaires ranges dans le dossier Gmail prevu et cree ou complete les contacts. Aucun email n'est envoye.",
+  inputSchema: {},
+}, async () => execute(() => callApi("POST", "sync/inbound", {})));
+
+server.registerTool("crm_sync_seo", {
+  title: "Faire un nouveau tirage SEO",
+  description: "Interroge Search Console et Analytics et enregistre un tirage date (au plus un toutes les 10 minutes).",
+  inputSchema: { days: z.number().int().min(7).max(487).default(28) },
+}, async args => execute(() => callApi("POST", "sync/seo", args)));
+
+server.registerTool("crm_sync_ads", {
+  title: "Actualiser les statistiques publicitaires",
+  description: "Relit les statistiques chez la regie (au plus une fois toutes les 5 minutes). Ne modifie ni campagne ni budget.",
+  inputSchema: { platform, days: z.number().int().min(1).max(364).default(90) },
+}, async args => execute(() => callApi("POST", "sync/ads", args)));
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

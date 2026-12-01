@@ -52,6 +52,17 @@ Restent exclus : clés API, journaux, profils et droits, marques, expéditeurs e
 
 Les clés créées avant cette version n'ont pas ces permissions : il faut en générer de nouvelles.
 
+## Sheets, SEO, publicité et actualisations (version 1.4)
+
+| Outil | Rôle | Permission |
+|---|---|---|
+| `crm_list_sheets` | Fichiers Google Sheets et leur client | `data:read` |
+| `crm_list_seo_snapshots`, `crm_get_seo_report` | Historique SEO et IA générative de Google | `data:read` |
+| `crm_get_ads_stats` | ChatGPT Ads et Google Ads par jour, heure, campagne, annonce… | `data:read` |
+| `crm_sync_inbound`, `crm_sync_seo`, `crm_sync_ads` | Actualiser les données, sans envoi ni dépense | `sync:run` |
+
+La boîte mail n'est pas accessible aux agents. Après une mise à jour : `npm run build`, puis redémarrer l'agent.
+
 ## Règle Epiderme / Epiderm
 
 Dans l'espace CRM Epiderme AI, chaque contact doit avoir l'un de ces deux pays :

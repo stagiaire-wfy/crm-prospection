@@ -9,7 +9,7 @@ import { usePermissions } from '../contexts/PermissionsContext';
 import { useBrand } from '../contexts/BrandContext';
 
 const TYPES = ['Email', 'WhatsApp', 'SMS'] as const;
-const DEFAULT_CATEGORIES = ['Jordan', 'Julien', 'Yoann'];
+const DEFAULT_CATEGORIES = ['Jordan'];
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
 
 function fileToBase64(file: File): Promise<string> {
@@ -613,7 +613,7 @@ export default function Templates() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Catégorie de classement</label>
-                <input type="text" list="template-category-options" value={templateForm.categorie} onChange={event => setTemplateForm({ ...templateForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
+                <input type="text" list="template-category-options" value={templateForm.categorie} onChange={event => setTemplateForm({ ...templateForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Relance, Prise de contact…" />
                 <datalist id="template-category-options">{categories.map(category => <option key={category} value={category} />)}</datalist>
                 <p className="mt-1 text-[11px] text-slate-400">Cette information sert uniquement à filtrer et organiser le CRM.</p>
               </div>
@@ -682,7 +682,7 @@ export default function Templates() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1.5 ">Catégorie de classement</label>
-                <input type="text" list="script-category-options" value={scriptForm.categorie} onChange={event => setScriptForm({ ...scriptForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Julien, Yoann…" />
+                <input type="text" list="script-category-options" value={scriptForm.categorie} onChange={event => setScriptForm({ ...scriptForm, categorie: event.target.value })} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Jordan, Relance, Prise de contact…" />
                 <datalist id="script-category-options">{categories.map(category => <option key={category} value={category} />)}</datalist>
               </div>
               <div>
