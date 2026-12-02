@@ -12,6 +12,7 @@ import PageHeader from '../ui/PageHeader';
 import { geocodeAddress, hasAddress } from '../lib/geocode';
 import type { Contact } from '../types/database';
 import ContactMap from '../components/ContactMap';
+import SecteurFilter from '../components/SecteurFilter';
 import CsvImport from '../components/CsvImport';
 import ContactSidePanel from '../components/ContactSidePanel';
 import SirenEnrichButton from '../components/SirenEnrichButton';
@@ -171,6 +172,13 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
     ...TAGS_DISPONIBLES,
     ...contacts.flatMap(contact => contact.tags || []),
   ].map(tag => tag.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'fr')), [contacts]);
+
+  // Secteurs réellement présents dans les contacts, avec leur nombre.
+  const secteurOptions = useMemo(() => {
+    const totals: Record<string, number> = {};
+    for (const contact of contacts) if (contact.secteur_activite) totals[contact.secteur_activite] = (totals[contact.secteur_activite] || 0) + 1;
+    return Object.entries(totals).map(([nom, total]) => ({ nom, total })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  }, [contacts]);
 
   useEffect(() => { loadContacts(); }, [brand.id]);
 
@@ -428,7 +436,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
   const getPaysFlag = (p: string) => ({ 'France': '🇫🇷', 'Israël': '🇮🇱' }[p] || '');
   const fmtDate = (d: string | null) => d ? new Date(d).toLocaleDateString('fr-FR') : '—';
 
-  const advancedCount = [filterStatut, filterInteret, filterPays, filterSecteur, filterTag, filterMobile, filterDocument !== 'all'].filter(Boolean).length;
+  const advancedCount = [filterStatut, filterInteret, filterPays, filterTag, filterMobile, filterDocument !== 'all'].filter(Boolean).length;
   const totalPages = Math.max(1, Math.ceil(filteredContacts.length / PAGE_SIZE));
   useEffect(() => {
     // filteredContacts est calculé après le chargement : tant qu'il est vide, on ne touche pas à la page restaurée.
@@ -488,8 +496,8 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
       case 'interet': return <td key={key} className="px-4 py-3 whitespace-nowrap"><span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${getInteretColor(c.interet)}`}>{c.interet || 'À qualifier'}</span></td>;
       case 'pays': return <td key={key} className="px-4 py-3 whitespace-nowrap text-sm text-slate-600">{getPaysFlag(c.pays)} {c.pays}</td>;
       case 'entreprise': return <td key={key} className="px-4 py-3 whitespace-nowrap">{getPersonName(c) && normalizeName(getPersonName(c)) !== normalizeName(c.entreprise || '') ? <div className="flex items-center gap-1.5 text-sm text-slate-700"><UserRound className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" /><span className="truncate max-w-32">{getPersonName(c)}</span></div> : <span className="text-slate-300 text-xs">—</span>}</td>;
-      case 'secteur': return <td key={key} className="px-4 py-3 whitespace-nowrap">{c.secteur_activite ? <div className="flex items-center gap-1.5 text-sm text-slate-600"><Briefcase className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" /><span className="truncate max-w-36">{c.secteur_activite}</span></div> : <span className="text-slate-300 text-xs">—</span>}</td>;
-      case 'coordonnees': return <td key={key} className="px-4 py-3"><div className="space-y-0.5">{c.email && <div className="flex items-center gap-1 text-xs text-slate-600"><Mail className="w-3 h-3 text-slate-400" /><span className="truncate max-w-36">{c.email}</span></div>}{c.telephone && <div className="flex items-center gap-1 text-xs text-slate-600"><Phone className="w-3 h-3 text-slate-400" />{c.telephone}</div>}</div></td>;
+      case 'secteur': return <td key={key} className="px-4 py-3 whitespace-nowrap">{c.secteur_activite ? <div className="flex items-center gap-1.5 text-sm text-slate-600"><Briefcase className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" /><span className="truncate max-w-56">{c.secteur_activite}</span></div> : <span className="text-slate-300 text-xs">—</span>}</td>;
+      case 'coordonnees': return <td key={key} className="px-4 py-3"><div className="space-y-0.5">{c.email && <div className="flex items-center gap-1 text-xs text-slate-600"><Mail className="w-3 h-3 text-slate-400" /><span className="truncate max-w-72">{c.email}</span></div>}{c.telephone && <div className="flex items-center gap-1 text-xs text-slate-600"><Phone className="w-3 h-3 text-slate-400" />{c.telephone}</div>}</div></td>;
       case 'reseaux': return <td key={key} className="px-4 py-3 whitespace-nowrap"><div className="flex items-center gap-1.5">{c.instagram && <a href={`https://instagram.com/${c.instagram}`} target="_blank" rel="noopener noreferrer" className="text-pink-500 hover:text-pink-700"><Instagram className="w-3.5 h-3.5" /></a>}{c.facebook && <a href={`https://facebook.com/${c.facebook}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-800"><Facebook className="w-3.5 h-3.5" /></a>}{c.linkedin && <a href={`https://linkedin.com/in/${c.linkedin}`} target="_blank" rel="noopener noreferrer" className="text-blue-700 hover:text-blue-900"><Linkedin className="w-3.5 h-3.5" /></a>}{c.twitter && <a href={`https://twitter.com/${c.twitter}`} target="_blank" rel="noopener noreferrer" className="text-sky-500 hover:text-sky-700"><Twitter className="w-3.5 h-3.5" /></a>}{!c.instagram && !c.facebook && !c.linkedin && !c.twitter && <span className="text-slate-300 text-xs">—</span>}</div></td>;
       case 'adresse': return <td key={key} className="px-4 py-3">{(c.adresse || c.ville) ? <div className="flex items-start gap-1 text-xs text-slate-600"><MapPin className="w-3 h-3 text-slate-400 mt-0.5 flex-shrink-0" /><div>{c.adresse && <div className="truncate max-w-32">{c.adresse}</div>}{(c.code_postal || c.ville) && <div>{[c.code_postal, c.ville].filter(Boolean).join(' ')}</div>}</div></div> : <span className="text-slate-300 text-xs">—</span>}</td>;
       case 'site_web': return <td key={key} className="px-4 py-3 whitespace-nowrap">{c.site_web ? <a href={c.site_web.startsWith('http') ? c.site_web : `https://${c.site_web}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 max-w-36 truncate"><Globe className="w-3 h-3 flex-shrink-0" /><span className="truncate">{c.site_web.replace(/^https?:\/\//, '')}</span></a> : <span className="text-slate-300 text-xs">—</span>}</td>;
@@ -506,7 +514,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
   if (loading) return <div className="flex items-center justify-center h-64"><div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" /></div>;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
+    <div className="space-y-4">
       {/* En-tête */}
       <PageHeader
         title="Contacts"
@@ -534,13 +542,67 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
               <button key={value} onClick={() => setFilterContacted(value)} className={`rounded-md px-3 py-1.5 font-medium transition-colors ${filterContacted === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>{label}</button>
             ))}
           </div>
+          <SecteurFilter secteurs={secteurOptions} value={filterSecteur} onChange={setFilterSecteur} />
           <button onClick={() => setShowFilters(o => !o)} className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors ${showFilters || advancedCount ? 'border-slate-900 text-slate-900' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
             <SlidersHorizontal className="h-4 w-4" />Filtres{advancedCount > 0 && <span className="rounded-full bg-slate-900 px-1.5 text-[11px] leading-5 text-white">{advancedCount}</span>}
           </button>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {(['list', 'map'] as const).map(tab => (
+              <button key={tab} onClick={() => setActiveTab(tab)}
+                className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${activeTab === tab ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
+              >
+                {tab === 'list' ? <><List className="w-3.5 h-3.5" />Liste</> : <><Map className="w-3.5 h-3.5" />Carte</>}
+              </button>
+            ))}
+          </div>
+          {activeTab === 'list' && (
+            <div className="relative" ref={colPanelRef}>
+              <button
+                onClick={() => setShowColPanel(o => !o)}
+                className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <Settings2 className="w-4 h-4 text-slate-500" />
+                Colonnes
+                <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-semibold">{visibleCols.size}</span>
+              </button>
+              {showColPanel && (
+                <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-sm z-50 overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
+                    <div><p className="text-xs font-semibold text-slate-500 ">Ordre des colonnes</p><p className="mt-0.5 text-[10px] text-slate-400">Glissez ou utilisez les flèches</p></div>
+                    <button onClick={resetColumnOrder} className="text-[10px] font-semibold text-blue-600 hover:text-blue-800">Réinitialiser</button>
+                  </div>
+                  <div className="max-h-[430px] overflow-y-auto p-1.5">
+                    {columnOrder.map((key, index) => {
+                      const col = ALL_COLUMNS.find(column => column.key === key)!;
+                      return (
+                        <div key={col.key} draggable
+                          onDragStart={() => setDraggedColumn(col.key)}
+                          onDragEnd={() => setDraggedColumn(null)}
+                          onDragOver={event => event.preventDefault()}
+                          onDrop={() => dropColumnBefore(col.key)}
+                          className={`flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-sm transition-colors ${draggedColumn === col.key ? 'bg-blue-50 opacity-60' : 'hover:bg-slate-50'}`}>
+                          <GripVertical className="h-4 w-4 flex-shrink-0 cursor-grab text-slate-300 active:cursor-grabbing" />
+                          <span className={`min-w-0 flex-1 truncate ${visibleCols.has(col.key) ? 'text-slate-700' : 'text-slate-400'}`}>{col.label}</span>
+                          <button onClick={() => moveColumn(col.key, -1)} disabled={index === 0} title="Monter"
+                            className="rounded p-1 text-slate-400 hover:bg-white hover:text-blue-600 disabled:opacity-20"><ChevronUp className="h-3.5 w-3.5" /></button>
+                          <button onClick={() => moveColumn(col.key, 1)} disabled={index === columnOrder.length - 1} title="Descendre"
+                            className="rounded p-1 text-slate-400 hover:bg-white hover:text-blue-600 disabled:opacity-20"><ChevronDownIcon className="h-3.5 w-3.5" /></button>
+                          <button onClick={() => toggleCol(col.key)} title={visibleCols.has(col.key) ? 'Masquer' : 'Afficher'}
+                            className="rounded p-1 hover:bg-white">
+                            {visibleCols.has(col.key) ? <Eye className="h-4 w-4 text-blue-600" /> : <EyeOff className="h-4 w-4 text-slate-300" />}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {showFilters && (
-          <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {([
               ['Statut', filterStatut, setFilterStatut, STATUTS.map(v => [v, v])],
               ['Intérêt', filterInteret, setFilterInteret, [['Intéressé', 'Intéressé'], ['Non intéressé', 'Non intéressé']]],
@@ -553,12 +615,6 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
                 </select>
               </label>
             ))}
-            <label className="block sm:col-span-2"><span className="mb-1 block text-[13px] font-medium text-slate-700">Secteur</span>
-              <select value={filterSecteur} onChange={e => setFilterSecteur(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200">
-                <option value="">Tous les secteurs</option>
-                {SECTEUR_GROUPS.map(g => <optgroup key={g.label} label={g.label}>{g.secteurs.map(sec => <option key={sec} value={sec}>{sec}</option>)}</optgroup>)}
-              </select>
-            </label>
             <label className="block"><span className="mb-1 block text-[13px] font-medium text-slate-700">Documents</span>
               <select value={filterDocument} onChange={e => setFilterDocument(e.target.value as 'all' | 'with' | 'without')} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200">
                 <option value="all">Tous</option><option value="with">Avec document</option><option value="without">Sans document</option>
@@ -582,63 +638,6 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
               <button key={label + value} onClick={clear} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pl-2.5 pr-1.5 text-xs text-slate-700 hover:bg-slate-200">{label && <span className="text-slate-400">{label}</span>}{value}<X className="h-3 w-3 text-slate-400" /></button>
             ); })}
             <button onClick={() => { setSearchTerm(''); setFilterStatut(''); setFilterInteret(''); setFilterTag(''); setFilterPays(''); setFilterSecteur(''); setFilterContacted('all'); setFilterMobile(false); setFilterDocument('all'); }} className="px-2 py-1 text-xs text-slate-500 hover:text-slate-900">Tout effacer</button>
-          </div>
-        )}
-      </div>
-
-      {/* Tab + Column toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-          {(['list', 'map'] as const).map(tab => (
-            <button key={tab} onClick={() => setActiveTab(tab)}
-              className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${activeTab === tab ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
-            >
-              {tab === 'list' ? <><List className="w-3.5 h-3.5" />Liste</> : <><Map className="w-3.5 h-3.5" />Carte</>}
-            </button>
-          ))}
-        </div>
-        {activeTab === 'list' && (
-          <div className="relative" ref={colPanelRef}>
-            <button
-              onClick={() => setShowColPanel(o => !o)}
-              className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-            >
-              <Settings2 className="w-4 h-4 text-slate-500" />
-              Colonnes
-              <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-semibold">{visibleCols.size}</span>
-            </button>
-            {showColPanel && (
-              <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-sm z-50 overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
-                  <div><p className="text-xs font-semibold text-slate-500 ">Ordre des colonnes</p><p className="mt-0.5 text-[10px] text-slate-400">Glissez ou utilisez les flèches</p></div>
-                  <button onClick={resetColumnOrder} className="text-[10px] font-semibold text-blue-600 hover:text-blue-800">Réinitialiser</button>
-                </div>
-                <div className="max-h-[430px] overflow-y-auto p-1.5">
-                  {columnOrder.map((key, index) => {
-                    const col = ALL_COLUMNS.find(column => column.key === key)!;
-                    return (
-                      <div key={col.key} draggable
-                        onDragStart={() => setDraggedColumn(col.key)}
-                        onDragEnd={() => setDraggedColumn(null)}
-                        onDragOver={event => event.preventDefault()}
-                        onDrop={() => dropColumnBefore(col.key)}
-                        className={`flex items-center gap-1 rounded-lg px-1.5 py-1.5 text-sm transition-colors ${draggedColumn === col.key ? 'bg-blue-50 opacity-60' : 'hover:bg-slate-50'}`}>
-                        <GripVertical className="h-4 w-4 flex-shrink-0 cursor-grab text-slate-300 active:cursor-grabbing" />
-                        <span className={`min-w-0 flex-1 truncate ${visibleCols.has(col.key) ? 'text-slate-700' : 'text-slate-400'}`}>{col.label}</span>
-                        <button onClick={() => moveColumn(col.key, -1)} disabled={index === 0} title="Monter"
-                          className="rounded p-1 text-slate-400 hover:bg-white hover:text-blue-600 disabled:opacity-20"><ChevronUp className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => moveColumn(col.key, 1)} disabled={index === columnOrder.length - 1} title="Descendre"
-                          className="rounded p-1 text-slate-400 hover:bg-white hover:text-blue-600 disabled:opacity-20"><ChevronDownIcon className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => toggleCol(col.key)} title={visibleCols.has(col.key) ? 'Masquer' : 'Afficher'}
-                          className="rounded p-1 hover:bg-white">
-                          {visibleCols.has(col.key) ? <Eye className="h-4 w-4 text-blue-600" /> : <EyeOff className="h-4 w-4 text-slate-300" />}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -713,7 +712,7 @@ export default function Contacts({ onOpenContact, editTarget, onEditTargetHandle
         </>
       )}
 
-      {activeTab === 'map' && <ContactMap contacts={contacts} onContactsUpdated={loadContacts} />}
+      {activeTab === 'map' && <ContactMap contacts={filteredContacts} onContactsUpdated={loadContacts} onOpenContact={setSidePanelContact} />}
 
       {showCsvImport && (
         <CsvImport
