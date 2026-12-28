@@ -34,6 +34,7 @@ export const SocialTab: React.FC<Props> = ({ clientId }) => {
   const { user } = useAuth();
   const [items, setItems] = useState<SocialMetric[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
@@ -51,6 +52,7 @@ export const SocialTab: React.FC<Props> = ({ clientId }) => {
   const loadItems = async () => {
     try {
       setLoading(true);
+      setErrorMessage('');
       const { data, error } = await supabase
         .from('social_metrics')
         .select('*')
@@ -60,6 +62,7 @@ export const SocialTab: React.FC<Props> = ({ clientId }) => {
       setItems(data || []);
     } catch (error) {
       console.error('Error:', error);
+      setErrorMessage('Impossible de charger les métriques réseaux sociaux. Réessayez en actualisant la page.');
     } finally {
       setLoading(false);
     }
@@ -70,6 +73,7 @@ export const SocialTab: React.FC<Props> = ({ clientId }) => {
     if (!user?.id) return;
 
     try {
+      setErrorMessage('');
       const { error } = await supabase
         .from('social_metrics')
         .insert([{
@@ -96,6 +100,7 @@ export const SocialTab: React.FC<Props> = ({ clientId }) => {
       loadItems();
     } catch (error) {
       console.error('Error:', error);
+      setErrorMessage("Impossible d'enregistrer les métriques. Veuillez réessayer.");
     }
   };
 
@@ -103,6 +108,7 @@ export const SocialTab: React.FC<Props> = ({ clientId }) => {
 
   return (
     <div className="space-y-6">
+      {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{errorMessage}</p>}
       {!showForm && (
         <div className="flex justify-end">
           <Button onClick={() => setShowForm(true)} size="sm">

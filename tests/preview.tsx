@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { FinancePage } from "../src/admin/pages/FinancePage";
 import { ClientReportsPage } from "../src/admin/pages/ClientReportsPage";
 import { RecurringEmailsPage } from "../src/admin/pages/RecurringEmailsPage";
+import { ReseauxSociauxPage } from "../src/admin/pages/ReseauxSociauxPage";
 import "../src/index.css";
 const page = new URLSearchParams(location.search).get("page");
 createRoot(document.getElementById("root")!).render(
@@ -13,6 +14,8 @@ createRoot(document.getElementById("root")!).render(
         <div className="mx-auto max-w-6xl">
           {page === "reports" ? (
             <ClientReportsPage />
+          ) : page === "social" ? (
+            <ReseauxSociauxPage />
           ) : page === "emails" ? (
             <RecurringEmailsPage />
           ) : (

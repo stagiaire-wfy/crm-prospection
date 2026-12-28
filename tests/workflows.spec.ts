@@ -43,6 +43,18 @@ test.beforeEach(async ({ page }) => {
       client_geo_checks: [],
       editorial_calendar_items: [],
       client_recurring_emails: [],
+      social_metrics: [
+        {
+          id: "orphan-social-metric",
+          date: "2026-12-01",
+          reseau: "instagram",
+          nombre_posts: null,
+          nombre_visuels_fournis: 2,
+          nombre_articles_blog_publies: null,
+          client_id: "deleted-client",
+          clients: null,
+        },
+      ],
     };
     let body = rows[table!] ?? [];
     if (table === "clients" && url.searchParams.has("id")) body = client;
@@ -113,4 +125,13 @@ test("Recurring email form stays in preparation until explicit send", async ({
   await page.getByRole("combobox", { name: "Client", exact: true }).selectOption(client.id);
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   expect(sends).toEqual([]);
+});
+test("Social activity stays usable when a client has been deleted", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/tests/preview.html?page=social");
+  await expect(page.getByText("Client supprimé")).toBeVisible();
+  await expect(page.getByText("2", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("NaN")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
