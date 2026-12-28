@@ -1,3 +1,7 @@
+import { FinancePage } from './pages/FinancePage';
+import { ClientReportsPage } from './pages/ClientReportsPage';
+import { ClientGeoPage } from './pages/ClientGeoPage';
+import { RecurringEmailsPage } from './pages/RecurringEmailsPage';
 import { MemoryRouter, Route, Routes, Navigate } from 'react-router-dom';
 import { AdminAuthProvider } from './contexts/AuthContext';
 import type { Profile } from '../types/database';
@@ -31,6 +35,7 @@ export default function AdminModule({ profile, path = '/' }: { profile: Profile 
         <div className="mx-auto max-w-7xl">
           <div>
             <Routes>
+<Route path="/finance" element={<FinancePage/>}/><Route path="/rapports-clients" element={<ClientReportsPage/>}/><Route path="/geo" element={<ClientGeoPage/>}/><Route path="/emails-recurrents" element={<RecurringEmailsPage/>}/>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/suivi" element={<SuiviClientsPage />} />
               <Route path="/clients" element={<ClientsPage />} />

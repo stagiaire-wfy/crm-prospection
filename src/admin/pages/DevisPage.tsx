@@ -1,4 +1,6 @@
 // @ts-nocheck -- code importé de Crm-wfy, typage à nettoyer progressivement
+import { EntityFilter } from '../components/EntityFilter';
+import { ENTITIES, type Entity, type Scope } from '../lib/finance';
 import PageHeader from '../../ui/PageHeader';
 import InfoTip from '../../ui/InfoTip';
 import { convertDevisToFacture } from '../services/documents.service';
@@ -29,6 +31,7 @@ interface Rappel {
 }
 
 interface Devis {
+  legal_entity: Entity;
   id: string;
   numero: string;
   date_emission: string;
@@ -73,6 +76,7 @@ const KPI_STATUTS = [
 ];
 
 const emptyForm = {
+  legal_entity: 'digital-ia' as Entity,
   client_id: '', numero: '',
   date_emission: new Date().toISOString().split('T')[0],
   date_validite: '', total_ht: '', tva_pourcent: '20',
@@ -90,7 +94,9 @@ export const DevisPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [items, setItems] = useState<Devis[]>([]);
+  const [allItems, setItems] = useState<Devis[]>([]);
+  const [scope,setScope] = useState<Scope>('all');
+  const items = allItems.filter(x => scope === 'all' || x.legal_entity === scope);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -194,6 +200,7 @@ export const DevisPage: React.FC = () => {
     e.stopPropagation();
     setEditingId(item.id);
     setFormData({
+      legal_entity: item.legal_entity,
       client_id: item.client_id,
       numero: item.numero,
       date_emission: item.date_emission,
@@ -229,6 +236,7 @@ export const DevisPage: React.FC = () => {
       }
 
       const payload: Record<string, unknown> = {
+        legal_entity: formData.legal_entity,
         client_id: formData.client_id,
         numero: formData.numero,
         date_emission: formData.date_emission,
@@ -274,7 +282,7 @@ export const DevisPage: React.FC = () => {
       const blob = await storageService.downloadFile(item.file_url);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = `devis-${item.numero}.pdf`;
+      a.href = url; a.download = `devis-${item.legal_entity}-${item.numero}.pdf`;
       a.click(); URL.revokeObjectURL(url);
     } catch (err) { console.error(err); }
   };
@@ -295,6 +303,7 @@ export const DevisPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
 
+      <EntityFilter value={scope} onChange={setScope} />
       <PageHeader
         title={<span className="inline-flex items-center gap-2">Devis<InfoTip text="Proposition chiffrée envoyée à un client. Une fois acceptée, elle débouche sur un contrat puis une facture. Les rappels vous aident à relancer les devis restés sans réponse." /></span>}
         subtitle={<>{items.length} devis au total</>}
@@ -367,6 +376,7 @@ export const DevisPage: React.FC = () => {
           </div>
           <div className="p-6">
             <form onSubmit={handleSubmit} className="space-y-5">
+              <EntityFilter all={false} value={formData.legal_entity} onChange={legal_entity => setFormData({...formData,legal_entity})} />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[13px] font-medium text-slate-700 mb-1.5">Client *</label>
@@ -536,7 +546,7 @@ export const DevisPage: React.FC = () => {
                           <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
                             <FileText className="h-4 w-4 text-slate-500" />
                           </div>
-                          <span className="font-semibold text-gray-800 text-sm">{item.numero}</span>
+                          <span className="font-semibold text-gray-800 text-sm">{item.numero} <span className="text-xs text-slate-400">{ENTITIES[item.legal_entity]}</span></span>
                         </div>
                       </td>
                       <td className="px-5 py-4">

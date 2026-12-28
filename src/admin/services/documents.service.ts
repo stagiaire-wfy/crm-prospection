@@ -52,7 +52,7 @@ export async function convertDevisToFacture(devisId: string): Promise<{ numero: 
   const echeance = new Date(); echeance.setDate(echeance.getDate() + (settings?.payment_delay_days ?? 30));
 
   const { data: facture, error: iErr } = await supabase.from('factures').insert({
-    client_id: devis.client_id, numero: '', statut: 'brouillon', date_emission: new Date().toISOString().slice(0, 10), date_echeance: echeance.toISOString().slice(0, 10),
+    legal_entity: devis.legal_entity, client_id: devis.client_id, numero: '', statut: 'brouillon', date_emission: new Date().toISOString().slice(0, 10), date_echeance: echeance.toISOString().slice(0, 10),
     total_ht: devis.total_ht, tva_pourcent: devis.tva_pourcent, total_ttc: devis.total_ttc, related_devis_id: devis.id, created_by_user_id: user?.id ?? null,
     objet: devis.objet ?? null, lignes: devis.lignes ?? null, notes: devis.notes ?? null, conditions: devis.conditions ?? null,
   }).select('numero').single();

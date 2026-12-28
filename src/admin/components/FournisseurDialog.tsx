@@ -1,3 +1,4 @@
+import type { Entity, Scope } from '../lib/finance';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -5,7 +6,7 @@ import { ServiceLogo } from '../../components/ServiceLogo';
 import { detectService } from '../../lib/services';
 import { dateFr, euros } from '../lib/suivi';
 
-export type Paiement = { id: string; date_paiement: string; libelle: string; montant_cents: number; nature: string };
+export type Paiement = { id: string; legal_entity: Entity; date_paiement: string; libelle: string; montant_cents: number; nature: string };
 
 /** Regroupe les libellés d'un même service (« ANTHROPIC* CLAUDE SUB », « OpenAI »…). */
 export const fournisseurDe = (libelle: string) => detectService(libelle)?.name ?? libelle.trim();
@@ -18,14 +19,14 @@ const groupBy = (rows: Paiement[], length: number) => {
 };
 
 // Tous les paiements d'un fournisseur, par année puis par mois.
-export default function FournisseurDialog({ libelle, onClose }: { libelle: string; onClose: () => void }) {
+export default function FournisseurDialog({ libelle, onClose, scope='all' }: { libelle: string; onClose: () => void; scope?: Scope }) {
   const [rows, setRows] = useState<Paiement[] | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    supabase.from('qonto_transactions').select('id, date_paiement, libelle, montant_cents, nature').order('date_paiement', { ascending: false }).limit(1000)
+    supabase.from('qonto_transactions').select('id, legal_entity, date_paiement, libelle, montant_cents, nature').eq('side','debit').in('legal_entity',scope==='all'?['webfityou','digital-ia']:[scope]).order('date_paiement', { ascending: false }).limit(1000)
       .then(({ data, error: e }) => { if (e) setError(e.message); else setRows(((data ?? []) as Paiement[]).filter(r => memeFournisseur(r.libelle, libelle))); });
-  }, [libelle]);
+  }, [libelle,scope]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);

@@ -37,9 +37,15 @@ Deno.serve(async req => {
   const { data: brand } = await caller.rpc('current_brand_id');
   if (!isAdmin || brand !== BRAND_WEBFITYOU) return reply({ error: 'Réservé aux administrateurs WebFitYou.' }, 403);
 
-  const login = Deno.env.get('QONTO_LOGIN')?.trim();
-  const secret = Deno.env.get('QONTO_SECRET_KEY')?.trim();
-  if (!login || !secret) return reply({ error: 'Clé API Qonto non configurée (QONTO_LOGIN / QONTO_SECRET_KEY).' }, 503);
+  let body: { entity?: string; action?: string } = {};
+  try { body = await req.json(); } catch { /* Older clients send no body. */ }
+  const entity = body.entity ?? 'webfityou';
+  if (!['webfityou', 'digital-ia'].includes(entity)) return reply({ error: 'Entreprise inconnue.' }, 400);
+  const prefix = entity === 'digital-ia' ? 'QONTO_DIGITAL_IA' : 'QONTO';
+  const login = Deno.env.get(`${prefix}_LOGIN`)?.trim();
+  const secret = Deno.env.get(`${prefix}_SECRET_KEY`)?.trim();
+  if (body.action === 'status') return reply({ configured: Boolean(login && secret), entity });
+  if (!login || !secret) return reply({ error: 'Clé API Qonto non configurée pour cette entreprise dans les secrets Supabase.' }, 503);
 
   try {
     const auth = `${login}:${secret}`;
@@ -60,16 +66,14 @@ Deno.serve(async req => {
     if (!org.ok) throw new QontoError('organization', org.status);
     const transactions: unknown[] = [];
     for (const account of (await org.json()).organization.bank_accounts) {
-      transactions.push(...await fetchAll('transactions', auth, `&side=debit&iban=${account.iban}`));
+      transactions.push(...await fetchAll('transactions', auth, `&iban=${encodeURIComponent(account.iban)}`));
     }
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const { data, error } = await admin.rpc('qonto_import', {
-      p: { clients, client_invoices, quotes, credit_notes }, p_brand: BRAND_WEBFITYOU,
+    const { data, error } = await admin.rpc('qonto_import_all', {
+      p: { clients, client_invoices, quotes, credit_notes, transactions }, p_brand: BRAND_WEBFITYOU, p_entity: entity,
     });
     if (error) throw new Error(error.message);
-    const paiements = await admin.rpc('qonto_import_transactions', { p: transactions, p_brand: BRAND_WEBFITYOU });
-    if (paiements.error) throw new Error(paiements.error.message);
-    return reply({ ...data, paiements: paiements.data, ignores });
+    return reply({ ...data, entity, ignores });
   } catch (error) {
     return reply({ error: (error as Error).message }, 502);
   }

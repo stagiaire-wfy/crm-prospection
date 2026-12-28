@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 export const QONTO_APP = 'https://app.qonto.com';
 
 export type FactureRow = {
+  legal_entity: 'webfityou' | 'digital-ia';
   id: string; client_id: string; numero: string; objet: string | null; date_emission: string; date_echeance: string;
   statut: string; total_ttc: number; avoir_ttc: number; paid_at: string | null; qonto_url: string | null;
 };
@@ -61,12 +62,12 @@ export type Suivi = {
 export async function loadSuivi(): Promise<Suivi> {
   const results = await Promise.all([
     supabase.from('clients').select('id, prenom, nom, entreprise, email, statut'),
-    supabase.from('factures').select('id, client_id, numero, objet, date_emission, date_echeance, statut, total_ttc, avoir_ttc, paid_at, qonto_url').order('date_emission', { ascending: false }),
+    supabase.from('factures').select('id, legal_entity, client_id, numero, objet, date_emission, date_echeance, statut, total_ttc, avoir_ttc, paid_at, qonto_url').order('date_emission', { ascending: false }),
     supabase.from('abonnements').select('id, client_id, montant_ht, date_debut, date_fin, statut, jour_facturation, libelle'),
     supabase.from('rappels').select('id, client_id, due_date, note, type_document, document_id').eq('statut', 'en_attente').order('due_date'),
     supabase.from('devis').select('id, client_id, numero, statut, total_ttc, date_emission, qonto_url').eq('statut', 'envoye'),
     supabase.from('contrats').select('id, client_id, numero, titre, statut, date_fin').not('date_fin', 'is', null),
-    supabase.from('qonto_sync_state').select('synced_at').maybeSingle(),
+    supabase.from('qonto_sync_state').select('synced_at').eq('legal_entity','webfityou').maybeSingle(),
   ]);
   const failed = results.find(r => r.error);
   if (failed?.error) throw new Error(failed.error.message);

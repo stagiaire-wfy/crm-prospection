@@ -9,7 +9,7 @@ import { ExchangesTab } from '../components/ExchangesTab';
 import { CahierChargesTab } from '../components/CahierChargesTab';
 import { TodosTab } from '../components/TodosTab';
 import { DevisTab } from '../components/DevisTab';
-import OverviewTab from '../components/OverviewTab';
+
 import { FacturesTab } from '../components/FacturesTab';
 import { AbonnementsTab } from '../components/AbonnementsTab';
 import { SeoTab } from '../components/SeoTab';
@@ -21,7 +21,7 @@ import { formatDate, getClientStatusLabel, formatPrenom, formatNom } from '../ut
 import InfoTip from '../../ui/InfoTip';
 import DeleteClientDialog from '../components/DeleteClientDialog';
 import type { Database } from '../lib/database.types';
-import FormuleBanner from '../components/FormuleBanner';
+
 import { formuleOf, loadRecurring, offerName, type Recurring } from '../lib/formule';
 import { useBrand } from '../../contexts/BrandContext';
 
@@ -31,7 +31,6 @@ type TabType = 'apercu' | 'rapports' | 'infos' | 'echanges' | 'cahier' | 'todos'
 
 const GROUPS: { label: string; ids: TabType[] }[] = [
   { label: 'Suivi', ids: ['apercu', 'echanges', 'todos'] },
-  { label: 'Facturation', ids: ['devis', 'factures', 'abonnements'] },
   { label: 'Projet', ids: ['cahier', 'seo', 'social', 'rapports', 'credentials'] },
 ];
 
@@ -95,7 +94,7 @@ export const ClientDetailPage: React.FC = () => {
   }
 
   const tabs = [
-    { id: 'apercu' as TabType, label: 'Vue d\'ensemble', icon: LayoutDashboard, info: 'Où en est ce client : abonnement, montants, relances et factures.' },
+    { id: 'apercu' as TabType, label: 'Vue d\'ensemble', icon: LayoutDashboard, info: 'Coordonnées et avancement du projet client.' },
     { id: 'rapports' as TabType, label: 'Rapports', icon: BarChart3, info: 'Générez un rapport PDF complet pour ce client, prévisualisez-le, enregistrez-le dans le CRM et envoyez-le en un clic. Tout est tracé.' },
     { id: 'echanges' as TabType, label: 'Échanges', icon: MessageSquare, info: 'Historique des appels, emails et rendez-vous avec ce client.' },
     { id: 'todos' as TabType, label: 'Tâches', icon: CheckSquare, info: 'Ce qu\'il reste à faire pour ce client.' },
@@ -160,8 +159,6 @@ export const ClientDetailPage: React.FC = () => {
             <h2 className="text-lg font-semibold text-slate-900">{tabs.find(t => t.id === activeTab)?.label}</h2>
             <InfoTip text={tabs.find(t => t.id === activeTab)?.info ?? ''} />
           </div>
-          {activeTab === 'apercu' && formule && id && <FormuleBanner clientId={id} offer={offer} formule={formule} sub={sub} onActivated={() => { refreshSub(); void loadClient(); }} onManage={() => setActiveTab('abonnements')} />}
-        {activeTab === 'apercu' && id && <OverviewTab clientId={id} onAllInvoices={() => setActiveTab('factures')} />}
         {activeTab === 'apercu' && (
       <section className="rounded-xl border border-slate-200 bg-white">
         <dl className="grid gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-2 lg:grid-cols-3">

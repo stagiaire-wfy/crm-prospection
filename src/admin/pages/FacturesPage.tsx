@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink, Search } from 'lucide-react';
+import { EntityFilter } from '../components/EntityFilter';
+import type { Scope } from '../lib/finance';
 import PageHeader from '../../ui/PageHeader';
 import FacturesList from '../components/FacturesList';
 import RelanceDialog, { type RelanceTarget } from '../components/RelanceDialog';
@@ -16,6 +18,7 @@ const FILTERS: [string, string, (f: FactureRow) => boolean][] = [
 
 export function FacturesPage() {
   const navigate = useNavigate();
+  const [scope,setScope]=useState<Scope>('all');
   const [data, setData] = useState<Suivi | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
@@ -29,10 +32,12 @@ export function FacturesPage() {
   const label = (id: string) => clientName(data.clients.get(id));
   const q = search.trim().toLowerCase();
   const match = FILTERS.find(f => f[0] === filter)![2];
-  const shown = data.factures.filter(f => match(f) && (!q || `${f.numero} ${f.objet ?? ''} ${label(f.client_id)}`.toLowerCase().includes(q)));
+  const scoped=data.factures.filter(f=>scope==='all'||f.legal_entity===scope);
+  const shown = scoped.filter(f => match(f) && (!q || `${f.numero} ${f.objet ?? ''} ${label(f.client_id)}`.toLowerCase().includes(q)));
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
+      <EntityFilter value={scope} onChange={setScope}/>
       <PageHeader
         title="Factures"
         subtitle={`${shown.length} facture(s) · ${euros(shown.filter(f => f.statut !== 'annulee').reduce((s, f) => s + f.total_ttc, 0))}`}
@@ -41,7 +46,7 @@ export function FacturesPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map(([id, name, fn]) => (
-            <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id} className={`rounded-full border px-3 py-1 text-xs ${filter === id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{name} {data.factures.filter(fn).length}</button>
+            <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id} className={`rounded-full border px-3 py-1 text-xs ${filter === id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{name} {scoped.filter(fn).length}</button>
           ))}
         </div>
         <div className="relative sm:w-64">
