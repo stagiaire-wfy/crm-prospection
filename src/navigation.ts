@@ -52,24 +52,30 @@ export const spaces: Space[] = [
     id: 'clients', label: 'Clients', hint: 'Vos clients : fiches, sites, SEO, réseaux et contenus', icon: UserRoundCheck, adminOnly: true,
     groups: [
       { tint: 'text-violet-500', items: [
-        { id: 'adm:/suivi', label: 'Suivi & relances', icon: BellRing },
         { id: 'adm:/clients', label: 'Tous les clients', icon: Building2 },
       ] },
       { label: 'Suivi des prestations', tint: 'text-cyan-600', items: [
         { id: 'growth-sites', label: 'Sites clients', icon: Globe },
         { id: 'adm:/seo', label: 'SEO clients', icon: TrendingUp },
+        { id: 'adm:/geo', label: 'GEO clients', icon: Search },
+        { id: 'adm:/rapports-clients', label: 'Rapports mensuels', icon: BarChart3 },
         { id: 'adm:/social', label: 'Réseaux clients', icon: Share2 },
         { id: 'adm:/calendrier', label: 'Calendrier éditorial', icon: CalendarRange },
       ] },
       { label: 'Emailing clients', tint: 'text-blue-500', items: [
         { id: 'adm:/templates-email', label: 'Modèles d\'email', icon: Mail },
         { id: 'adm:/campagnes-email', label: 'Campagnes', icon: Send },
+        { id: 'adm:/emails-recurrents', label: 'Emails récurrents', icon: Repeat },
       ] },
     ],
   },
   {
-    id: 'gestion', label: 'Gestion', hint: 'Administratif : devis, contrats, factures et accès', icon: Landmark, adminOnly: true,
+    id: 'gestion', label: 'Gestion', hint: 'Finances, contrats et facturation par entreprise', icon: Landmark, adminOnly: true,
     groups: [
+      { label: 'Pilotage', tint: 'text-emerald-600', items: [
+        { id: 'adm:/finance', label: 'Finances & TVA', icon: Landmark },
+        { id: 'adm:/suivi', label: 'Encaissements & relances', icon: BellRing },
+      ] },
       { label: 'Facturation', tint: 'text-amber-600', items: [
         { id: 'adm:/devis', label: 'Devis', icon: FileText },
         { id: 'adm:/contrats', label: 'Contrats', icon: FileSignature },

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Download, ExternalLink, Eye, FileText, Globe, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
+
+
 // Rapports d'un client : on les dépose (PDF, page HTML ou lien), on les lit à l'écran, on ouvre le PDF.
 type Report = { id: string; titre: string; periode_fin: string; pdf_path: string | null; html_path: string | null; url: string | null; created_at: string };
 type View = { report: Report; kind: 'html' | 'pdf' | 'link'; src: string };
@@ -32,6 +34,11 @@ export const ReportsTab: React.FC<{ clientId: string; clientEmail?: string | nul
   useEffect(() => { void load(); }, [load]);
   useEffect(() => () => { if (view && view.src.startsWith('blob:')) URL.revokeObjectURL(view.src); }, [view]);
 
+  const generate = async () => {
+    setBusy(true);setError('');
+    try {const {generateMonthlyReport,downloadReport}=await import('../reports/generate');const result=await generateMonthlyReport(clientId,month);downloadReport(result.blob,result.filename);await load();if(result.warning)setError(result.warning);}
+    catch(e){setError(`Génération impossible — ${(e as Error).message}`);}finally{setBusy(false);}
+  };
   const deposit = async (event: React.FormEvent) => {
     event.preventDefault();
     const url = link.trim();
@@ -118,6 +125,7 @@ export const ReportsTab: React.FC<{ clientId: string; clientEmail?: string | nul
     <div className="space-y-5">
       {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</p>}
 
+      <section className="rounded-xl bg-slate-900 p-5 text-white"><h3 className="font-semibold">Votre rapport mensuel WebFitYou</h3><p className="my-2 text-sm text-slate-300">Sites, performance, SEO, GEO et calendrier. Le PDF est archivé et téléchargé en un clic.</p><div className="flex flex-wrap gap-3"><input aria-label="Mois à générer" type="month" className="rounded-lg border p-2 text-slate-900" value={month} onChange={e=>setMonth(e.target.value)}/><button disabled={busy||!month} onClick={()=>void generate()} className="rounded-lg bg-blue-600 px-4 py-2 text-sm disabled:opacity-50">{busy?'Génération…':'Générer le PDF'}</button></div></section>
       <form key={formKey} onSubmit={deposit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
         <h3 className="text-sm font-semibold text-slate-900">Déposer un rapport</h3>
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">

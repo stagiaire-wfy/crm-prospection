@@ -1,3 +1,4 @@
+import type { Scope } from '../lib/finance';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { ServiceLogo } from '../../components/ServiceLogo';
@@ -18,7 +19,7 @@ const SORTS: Record<string, [string, (a: Paiement, b: Paiement) => number]> = {
 
 const NATURES: [string, string][] = [['pro', 'Pro'], ['a_classer', 'À classer'], ['perso', 'Personnel'], ['remuneration', 'Rémunération']];
 
-export default function QontoPaiements() {
+export default function QontoPaiements({scope='all'}: {scope?:Scope}) {
   const [rows, setRows] = useState<Paiement[] | null>(null);
   const [filter, setFilter] = useState('pro');
   const [month, setMonth] = useState('');
@@ -28,15 +29,15 @@ export default function QontoPaiements() {
   const [open, setOpen] = useState('');
 
   const load = useCallback(async () => {
-    const { data, error: e } = await supabase.from('qonto_transactions').select('id, date_paiement, libelle, montant_cents, nature').order('date_paiement', { ascending: false }).limit(1000);
+    const { data, error: e } = await supabase.from('qonto_transactions').select('id, legal_entity, date_paiement, libelle, montant_cents, nature').eq('side','debit').in('legal_entity',scope==='all'?['webfityou','digital-ia']:[scope]).order('date_paiement', { ascending: false }).limit(1000);
     if (e) setError(e.message); else setRows((data ?? []) as Paiement[]);
-  }, []);
+  }, [scope]);
   useEffect(() => { void load(); }, [load]);
 
   const classify = async (p: Paiement, nature: string) => {
     // Le même choix s'applique aux autres paiements du même bénéficiaire encore « à classer ».
     const one = await supabase.from('qonto_transactions').update({ nature }).eq('id', p.id);
-    const same = p.nature === 'a_classer' ? await supabase.from('qonto_transactions').update({ nature }).eq('libelle', p.libelle).eq('nature', 'a_classer') : null;
+    const same = p.nature === 'a_classer' ? await supabase.from('qonto_transactions').update({ nature }).eq('libelle', p.libelle).eq('nature', 'a_classer').eq('side','debit').eq('legal_entity',p.legal_entity) : null;
     const failed = one.error ?? same?.error;
     if (failed) setError(failed.message);
     await load();
@@ -86,7 +87,7 @@ export default function QontoPaiements() {
           ))}
         </ul>
       ) : <p className="rounded-xl border border-slate-200 bg-white px-6 py-8 text-center text-sm text-slate-400">Aucun paiement dans cette catégorie.</p>}
-      {open && <FournisseurDialog libelle={open} onClose={() => setOpen('')} />}
+      {open && <FournisseurDialog scope={scope} libelle={open} onClose={() => setOpen('')} />}
     </section>
   );
 }

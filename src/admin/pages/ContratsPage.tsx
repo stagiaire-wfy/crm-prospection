@@ -1,4 +1,6 @@
 // @ts-nocheck -- code importé de Crm-wfy, typage à nettoyer progressivement
+import { EntityFilter } from '../components/EntityFilter';
+import { ENTITIES, type Entity, type Scope } from '../lib/finance';
 import PageHeader from '../../ui/PageHeader';
 import InfoTip from '../../ui/InfoTip';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -21,6 +23,7 @@ interface Rappel {
 }
 
 interface Contrat {
+  legal_entity: Entity;
   id: string;
   numero: string;
   titre: string;
@@ -73,6 +76,7 @@ const KPI_LIST = [
 ];
 
 const emptyForm = {
+  legal_entity: 'digital-ia' as Entity,
   client_id: '', numero: '', titre: '',
   type_contrat: 'prestation', statut: 'brouillon',
   date_creation: new Date().toISOString().split('T')[0],
@@ -91,7 +95,9 @@ function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; s
 export const ContratsPage: React.FC = () => {
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [items, setItems] = useState<Contrat[]>([]);
+  const [allItems, setItems] = useState<Contrat[]>([]);
+  const [scope,setScope] = useState<Scope>('all');
+  const items = allItems.filter(x => scope === 'all' || x.legal_entity === scope);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -197,6 +203,7 @@ export const ContratsPage: React.FC = () => {
     e.stopPropagation();
     setEditingId(item.id);
     setFormData({
+      legal_entity: item.legal_entity,
       client_id: item.client_id,
       numero: item.numero,
       titre: item.titre,
@@ -237,6 +244,7 @@ export const ContratsPage: React.FC = () => {
       }
 
       const payload: Record<string, unknown> = {
+        legal_entity: formData.legal_entity,
         client_id: formData.client_id,
         numero: formData.numero,
         titre: formData.titre,
@@ -301,6 +309,7 @@ export const ContratsPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-5">
 
+      <EntityFilter value={scope} onChange={setScope} />
       <PageHeader
         title={<span className="inline-flex items-center gap-2">Contrats<InfoTip text="Engagement signé avec un client : durée, montant et fichier PDF. Les rappels vous préviennent quand un contrat tarde à être signé." /></span>}
         subtitle={<>{items.length} contrat{items.length > 1 ? 's' : ''} au total</>}
@@ -373,6 +382,7 @@ export const ContratsPage: React.FC = () => {
           </div>
           <div className="p-6">
             <form onSubmit={handleSubmit} className="space-y-5">
+              <EntityFilter all={false} value={formData.legal_entity} onChange={legal_entity => setFormData({...formData,legal_entity})} />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[13px] font-medium text-slate-700 mb-1.5">Client *</label>
@@ -585,7 +595,7 @@ export const ContratsPage: React.FC = () => {
                             <FileSignature className="h-4 w-4 text-slate-500" />
                           </div>
                           <div>
-                            <div className="font-semibold text-gray-800 text-sm">{item.numero}</div>
+                            <div className="font-semibold text-gray-800 text-sm">{item.numero} <span className="text-xs text-slate-400">{ENTITIES[item.legal_entity]}</span></div>
                             <div className="text-xs text-gray-400 mt-0.5 max-w-[180px] truncate">{item.titre}</div>
                           </div>
                         </div>

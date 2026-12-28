@@ -1,4 +1,6 @@
 // @ts-nocheck -- code importé de Crm-wfy, typage à nettoyer progressivement
+import { EntityFilter } from '../components/EntityFilter';
+import { ENTITIES, type Entity, type Scope } from '../lib/finance';
 import PageHeader from '../../ui/PageHeader';
 import InfoTip from '../../ui/InfoTip';
 import React, { useState, useEffect } from 'react';
@@ -14,6 +16,7 @@ import { CreditCard, Plus, X, Pencil, Trash2 } from 'lucide-react';
 import { formatDate } from '../utils/format';
 
 interface Abonnement {
+  legal_entity: Entity;
   id: string;
   montant_ht: number;
   date_debut: string;
@@ -49,6 +52,7 @@ const STATUT_LABELS: Record<string, string> = {
 };
 
 const emptyForm = {
+  legal_entity: 'digital-ia' as Entity,
   client_id: '',
   montant_ht: '',
   date_debut: new Date().toISOString().split('T')[0],
@@ -60,7 +64,9 @@ const emptyForm = {
 export const AbonnementsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [items, setItems] = useState<Abonnement[]>([]);
+  const [allItems, setItems] = useState<Abonnement[]>([]);
+  const [scope,setScope] = useState<Scope>('all');
+  const items = allItems.filter(x => scope === 'all' || x.legal_entity === scope);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -113,6 +119,7 @@ export const AbonnementsPage: React.FC = () => {
     setEditingId(item.id);
     setEditingProduitId(item.produit_id);
     setFormData({
+      legal_entity: item.legal_entity,
       client_id: item.client_id,
       montant_ht: (item.montant_ht / 100).toString(),
       date_debut: item.date_debut,
@@ -139,7 +146,8 @@ export const AbonnementsPage: React.FC = () => {
     try {
       if (editingId) {
         const { error } = await supabase.from('abonnements').update({
-          client_id: formData.client_id,
+          legal_entity: formData.legal_entity,
+        client_id: formData.client_id,
           montant_ht: montantHt,
           date_debut: formData.date_debut,
           date_fin: formData.date_fin || null,
@@ -168,7 +176,8 @@ export const AbonnementsPage: React.FC = () => {
         }
 
         const { error } = await supabase.from('abonnements').insert([{
-          client_id: formData.client_id,
+          legal_entity: formData.legal_entity,
+        client_id: formData.client_id,
           produit_id: produitId,
           montant_ht: montantHt,
           date_debut: formData.date_debut,
@@ -203,6 +212,7 @@ export const AbonnementsPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
+      <EntityFilter value={scope} onChange={setScope} />
       <PageHeader
         title={<span className="inline-flex items-center gap-2">Abonnements<InfoTip text="Prestations facturées chaque mois (SEO, maintenance…). Le total des abonnements actifs forme votre revenu récurrent mensuel affiché sur le tableau de bord." /></span>}
         subtitle={<>Gérez tous les abonnements clients</>}
@@ -226,6 +236,7 @@ export const AbonnementsPage: React.FC = () => {
           </CardHeader>
           <CardContent className="pt-6">
             <form onSubmit={handleSubmit} className="space-y-4">
+              <EntityFilter all={false} value={formData.legal_entity} onChange={legal_entity => setFormData({...formData,legal_entity})} />
               <div>
                 <label className="block text-[13px] font-medium text-slate-700 mb-1">Client *</label>
                 <select
@@ -325,7 +336,7 @@ export const AbonnementsPage: React.FC = () => {
                         <CreditCard className="h-4 w-4 text-blue-600 shrink-0" />
                         <div>
                           <div className="font-medium">{item.clients.prenom} {item.clients.nom}</div>
-                          {item.clients.entreprise && <div className="text-xs text-gray-500">{item.clients.entreprise}</div>}
+                          <div className="text-xs text-gray-500">{item.clients.entreprise && `${item.clients.entreprise} · `}{ENTITIES[item.legal_entity]}</div>
                         </div>
                       </div>
                     </td>

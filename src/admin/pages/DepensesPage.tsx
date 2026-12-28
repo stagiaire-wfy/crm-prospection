@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react
 import FournisseurDialog from '../components/FournisseurDialog';
 import QontoPaiements from '../components/QontoPaiements';
 import MonthlyChart from '../components/MonthlyChart';
+import { EntityFilter } from '../components/EntityFilter';
+import { type Entity, type Scope } from '../lib/finance';
 import PageHeader from '../../ui/PageHeader';
 import InfoTip from '../../ui/InfoTip';
 import { supabase } from '../../lib/supabase';
@@ -13,6 +15,7 @@ import { detectService, type Service } from '../../lib/services';
 
 type Frequence = 'mensuel' | 'trimestriel' | 'annuel' | 'ponctuel';
 type Depense = {
+  legal_entity: Entity;
   id: string; libelle: string; categorie: string; fournisseur: string | null; montant: number;
   frequence: Frequence; date_debut: string; date_fin: string | null; notes: string | null;
 };
@@ -39,11 +42,13 @@ function costInMonth(d: Depense, ym: string) {
   return ym >= start && ym <= end ? monthlyEquivalent(d) : 0;
 }
 
-const emptyForm = { libelle: '', categorie: 'Outils & logiciels', fournisseur: '', montant: '', frequence: 'mensuel' as Frequence, date_debut: new Date().toISOString().slice(0, 10), date_fin: '', notes: '' };
+const emptyForm = { legal_entity: 'digital-ia' as Entity, libelle: '', categorie: 'Outils & logiciels', fournisseur: '', montant: '', frequence: 'mensuel' as Frequence, date_debut: new Date().toISOString().slice(0, 10), date_fin: '', notes: '' };
 
 export function DepensesPage() {
   const { brand } = useBrand();
-  const [rows, setRows] = useState<Depense[]>([]);
+  const [allRows,setRows]=useState<Depense[]>([]);
+  const [scope,setScope]=useState<Scope>('all');
+  const rows=useMemo(()=>allRows.filter(x=>scope==='all'||x.legal_entity===scope),[allRows,scope]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'recurrent' | 'ponctuel' | 'arrete'>('all');
@@ -100,7 +105,7 @@ export function DepensesPage() {
   const openNew = () => { setEditing(null); setForm(emptyForm); setFormError(''); setOpen(true); };
   const openEdit = (d: Depense) => {
     setEditing(d);
-    setForm({ libelle: d.libelle, categorie: d.categorie, fournisseur: d.fournisseur || '', montant: String(d.montant), frequence: d.frequence, date_debut: d.date_debut, date_fin: d.date_fin || '', notes: d.notes || '' });
+    setForm({ legal_entity: d.legal_entity, libelle: d.libelle, categorie: d.categorie, fournisseur: d.fournisseur || '', montant: String(d.montant), frequence: d.frequence, date_debut: d.date_debut, date_fin: d.date_fin || '', notes: d.notes || '' });
     setFormError(''); setOpen(true);
   };
 
@@ -115,6 +120,7 @@ export function DepensesPage() {
     if (form.date_fin && form.date_fin < form.date_debut) { setFormError("La date de fin précède la date de début."); return; }
     setSaving(true); setFormError('');
     const payload = {
+      legal_entity: form.legal_entity,
       libelle: form.libelle.trim(), categorie: form.categorie.trim() || 'Autre', fournisseur: form.fournisseur.trim() || null,
       montant, frequence: form.frequence, date_debut: form.date_debut,
       date_fin: form.frequence === 'ponctuel' ? null : form.date_fin || null, notes: form.notes.trim() || null,
@@ -145,6 +151,7 @@ export function DepensesPage() {
 
   return (
     <div className="space-y-5">
+      <EntityFilter value={scope} onChange={setScope}/>
       <PageHeader
         title="Dépenses"
         subtitle={<>Ce que coûte <strong className="font-medium text-slate-700">{brand.name}</strong> : outils, abonnements, IA, publicité… Les dépenses sont propres à cette marque.</>}
@@ -152,7 +159,7 @@ export function DepensesPage() {
       />
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-      {brand.code === 'webfityou' && <><MonthlyChart /><QontoPaiements /></>}
+      {brand.code === 'webfityou' && <><MonthlyChart /><QontoPaiements scope={scope} /></>}
 
       <h2 className="pt-2 text-base font-semibold text-slate-900">Dépenses récurrentes et prévisions</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -238,6 +245,7 @@ export function DepensesPage() {
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onMouseDown={() => setOpen(false)}>
           <form onSubmit={save} onMouseDown={e => e.stopPropagation()} className="max-h-[92vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
+<EntityFilter all={false} value={form.legal_entity} onChange={legal_entity=>setForm({...form,legal_entity})}/>
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-slate-900">{editing ? 'Modifier la dépense' : 'Nouvelle dépense'}</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label="Fermer" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
